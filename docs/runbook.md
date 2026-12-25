@@ -27,11 +27,11 @@ python kaggle/runner.py output <job>
 Active jobs defined in [`configs/kaggle.yaml`](../configs/kaggle.yaml):
 - **Infrastructure:** `infra-smoke-cpu`, `infra-smoke-t4`
 - **Data:** `data-build`, `data-preview`
-- **Evaluation:** `bench-oracles`, `bench-ppocr-cpu`, `bench-paddle-vl`, `bench-qwen-2b`, `bench-qwen-4b`, `bench-experiments`
-- **Training & runtime:** `model-train`, `demo-release`
-- **QA & integration:** `business-test`, `fullstack-e2e`, `erpnext-e2e`
+- **Evaluation & recovery:** `bench-oracles`, `bench-ppocr-cpu`, `bench-paddle-vl`, `bench-qwen-2b`, `bench-qwen-4b`, `bench-experiments`, `pipeline-audit`, `recovery-ablation`, `full-eval`, `full-eval-b`, `mp-verify`
+- **Training & runtime:** `model-train`, `sft-recover`, `demo-release`
+- **QA & integration:** `business-test`, `fullstack-e2e`, `erpnext-e2e`, `unified-e2e`
 
-Attach `--kernel-source vietpayable-data-build` on downstream jobs to mount the `952.64 MB` HTML v5 dataset server-side without re-uploading it. Wait for `datasets status` to report `ready` before pushing a kernel that references a newly created dataset (for example `vietpayable-g3-adapter`).
+Attach `--kernel-source vietpayable-data-build` on downstream jobs to mount the `952.64 MB` HTML v5 dataset server-side without re-uploading it. Wait for `datasets status` to report `ready` before pushing a kernel that references a newly created dataset (for example `vietpayable-g3-recovered`). Dual-T4 kernels (`full-eval`, `full-eval-b`) pre-fetch HF weights once via `snapshot_download` and spawn isolated `CUDA_VISIBLE_DEVICES=0/1` workers with `HF_HUB_OFFLINE=1` and per-shard manifests.
 
 ## 3. Database Migration, Backup & Restore
 

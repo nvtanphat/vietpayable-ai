@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 21.0384,
+  "total_gpu_hours_used": 21.2096,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -188,6 +188,13 @@
       "gpu_hours": 0.172,
       "status": "ERROR_PLAYWRIGHT_NEXT_SELECTOR_MATCHED_ERPNEXT_REAL_VLM_AND_ERP_OK",
       "recorded_at": "2026-12-25T20:04:45+00:00"
+    },
+    {
+      "job": "unified-e2e",
+      "kernel_id": "jyang10/vietpayable-unified-e2e-t4",
+      "gpu_hours": 0.1712,
+      "status": "COMPLETE_PASS_UNIFIED_PG16_QWEN3VL_REACT_ERPNEXT15_PLAYWRIGHT",
+      "recorded_at": "2026-12-25T20:18:25+00:00"
     }
   ]
 }

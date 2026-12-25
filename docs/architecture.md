@@ -15,7 +15,7 @@ Uploads enter `POST /api/invoices/upload` ([`apps/api/routes_invoices.py`](../ap
 
 1. **XML route (`xml`):** Parsed with `defusedxml` ([`src/domain/xml_parser.py`](../src/domain/xml_parser.py)) blocking XXE expansion and unsupported schema versions while preserving leading zeros and source XML paths.
 2. **Digital PDF route (`digital_pdf`):** Parsed with `pdfplumber` and `pypdf` ([`src/document_ai/pdf_extractor.py`](../src/document_ai/pdf_extractor.py), [`src/document_ai/table_reconstruction.py`](../src/document_ai/table_reconstruction.py)) into Document IR (`src/document_ai/ir.py`) using Vietnamese locale number parsing (`_safe_dec`), dynamic header-phrase column bounds, and text-trust checks (never `PyMuPDF`).
-3. **Scan / photo route (`photo`):** Uses `Qwen/Qwen3-VL-4B-Instruct` with the promoted G3 LoRA adapter merged into FP16 SDPA ([`src/document_ai/vlm_adapter.py`](../src/document_ai/vlm_adapter.py)) on Original RGB + Single Global View (selected by G2 E1/E2 ablations in [`docs/benchmarks.md`](benchmarks.md)). Multi-page deterministic merging lives in [`src/document_ai/multipage_merge.py`](../src/document_ai/multipage_merge.py).
+3. **Scan / photo route (`photo`):** Uses `Qwen/Qwen3-VL-4B-Instruct` with the promoted recovered G3 LoRA adapter merged into FP16 SDPA ([`src/document_ai/vlm_adapter.py`](../src/document_ai/vlm_adapter.py), [`src/document_ai/vlm_service.py`](../src/document_ai/vlm_service.py)). Applies `INTER_CUBIC` deskew-only preprocessing (`allow_clahe=False`, `1,572,864` px cap for photos/scans, `1,048,576` px for digital pages), `EXTRACTION_PROMPT`, bounded vertical-band page-aware extraction (`src/document_ai/page_pipeline.py`, `proactive_multipage_bands=2`, `overlap_ratio=0.08`), and deterministic cross-page merging with `ROW_ID_GAP` continuity checks (`src/document_ai/multipage_merge.py`).
 
 ## 3. Reliability, Financial Safety & Matching
 
@@ -33,7 +33,7 @@ Uploads enter `POST /api/invoices/upload` ([`apps/api/routes_invoices.py`](../ap
 
 ## 5. Frontend & Export
 
-- **React + TypeScript UI (`apps/web/`):** Two operational screens: [`InboxScreen.tsx`](../apps/web/src/features/inbox/InboxScreen.tsx) (upload, filter, status, exceptions) and [`ReviewScreen.tsx`](../apps/web/src/features/review/ReviewScreen.tsx) (PDF/image raster preview via `pypdfium2`, confidence badge, audited field edits, line items, approval, ERPNext draft trigger, JSON/XLSX export). API error bodies unwrap JSON `detail` strings cleanly in [`api.ts`](../apps/web/src/api.ts).
+- **React + TypeScript UI (`apps/web/`):** Two operational screens: [`InboxScreen.tsx`](../apps/web/src/features/inbox/InboxScreen.tsx) (upload, filter, status, exceptions) and [`ReviewScreen.tsx`](../apps/web/src/features/review/ReviewScreen.tsx) (multi-page PDF/image raster preview via `pypdfium2` with `Prev | Page X / Y | Next`, SVG evidence highlight boxes on field focus, confidence badge, audited field edits, line items, approval, ERPNext draft trigger, JSON/XLSX export). API error bodies unwrap JSON `detail` strings cleanly in [`api.ts`](../apps/web/src/api.ts).
 - **Exports:** [`src/integrations/exporter.py`](../src/integrations/exporter.py) writes canonical JSON and XLSX workbooks with text `@` formatting to preserve leading zeros on tax IDs, invoice numbers, and SKUs.
 
 ## 6. Synthetic Data Engine
