@@ -156,3 +156,10 @@ jobs:
     timeout_seconds: 14400
     enable_gpu: true
     script: kaggle/jobs/full-eval/run.py
+  full-eval-b:
+    slug: vietpayable-full-eval-b-t4
+    title: VietPayable Full Eval B T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 14400
+    enable_gpu: true
+    script: kaggle/jobs/full-eval-b/run.py
