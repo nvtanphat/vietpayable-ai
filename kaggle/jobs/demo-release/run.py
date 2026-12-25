@@ -23,6 +23,8 @@ WORK_DATA = Path("/tmp/vp_prof_data")
 def _bootstrap() -> Path:
     pkgs = ["peft", "bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
+    # Kaggle ships torchao==0.10.0 which breaks peft>=0.21 LoRA dispatch on plain FP16 Linear layers.
+    subprocess.run([sys.executable, "-m", "pip", "uninstall", "-y", "-q", "torchao"], check=False)
     if WORK_SRC.exists():
         shutil.rmtree(WORK_SRC)
     manifests = sorted(Path("/kaggle/input").rglob("source_manifest.json"))
@@ -137,6 +139,10 @@ def main() -> None:
         for mode_name, is_4bit in (("nf4_4bit_sdpa", True), ("fp16_native_sdpa", False)):
             torch.cuda.reset_peak_memory_stats(0)
             model, processor, meta = load_qwen_vl(repo_id, max_pixels=max_pixels, adapter_path=adapter_dir, load_in_4bit=is_4bit)
+            if not is_4bit and adapter_dir and hasattr(model, "merge_and_unload"):
+                model = model.merge_and_unload()
+                model.eval()
+                meta["merged_fp16"] = True
             lat = measure_latency_ms(lambda: infer_qwen_vl(model, processor, [sample_img], max_pixels, max_new_tokens=512), warmup=1, repeats=3)
             modes[mode_name] = {
                 "load_meta": meta,

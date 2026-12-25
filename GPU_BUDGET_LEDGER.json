@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 10.5708,
+  "total_gpu_hours_used": 10.83,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -111,6 +111,13 @@
       "gpu_hours": 3.7477,
       "status": "ERROR_LINE149_TYPO_AFTER_CKPT_AND_E3_AFTER",
       "recorded_at": "2026-12-25T10:13:00+00:00"
+    },
+    {
+      "job": "demo-release",
+      "kernel_id": "jyang10/vietpayable-demo-release",
+      "gpu_hours": 0.2592,
+      "status": "ERROR_TORCHAO_0_10_0_INCOMPAT_V2_V3",
+      "recorded_at": "2026-12-25T10:28:40+00:00"
     }
   ]
 }
