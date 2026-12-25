@@ -51,6 +51,17 @@ def _eval_hybrid_doc(dd: Path, row: dict[str, Any], vlm_pred: dict[str, Any]) ->
     return vlm_pred, f"vlm_{row['channel']}", False
 
 
+def _stratified_shard(rows: list[dict[str, Any]], shard_idx: int, shard_total: int) -> list[dict[str, Any]]:
+    """Assign each stratum round-robin across shards so multipage docs balance evenly."""
+    by_s: dict[str, list[dict[str, Any]]] = {}
+    for r in sorted(rows, key=lambda x: str(x["document_id"])):
+        by_s.setdefault(str(r.get("stratum", "")), []).append(r)
+    ordered: list[dict[str, Any]] = []
+    for sk in sorted(by_s):
+        ordered.extend(by_s[sk])
+    return [r for i, r in enumerate(ordered) if i % shard_total == shard_idx]
+
+
 def run_eval_shard(
     data_root: Path,
     out_dir: Path,
@@ -59,8 +70,9 @@ def run_eval_shard(
     shard_total: int,
     adapter_dir: str | None,
     use_deskew: bool = True,
-    max_pixels: int = 786432,
+    max_pixels: int = 1_048_576,
     proactive_bands: int = 3,
+    photo_max_pixels: int = 1_572_864,
 ) -> dict[str, Any]:
     """Run one deterministic shard of Phase E evaluation and write report + manifest."""
     import cv2
@@ -72,18 +84,18 @@ def run_eval_shard(
     mcfg = load_yaml("configs/models.yaml")
     repo_id = next(str(c["repo_id"]) for c in mcfg["candidates"] if c["key"] == "qwen3_vl_4b")
     adapter_sha = hashlib.sha256((Path(adapter_dir) / "adapter_model.safetensors").read_bytes()).hexdigest() if adapter_dir else None
-    rows = sorted(load_split_rows(data_root, split_name), key=lambda r: str(r["document_id"]))
-    shard_rows = [r for i, r in enumerate(rows) if i % shard_total == shard_idx]
+    rows = load_split_rows(data_root, split_name)
+    shard_rows = _stratified_shard(rows, shard_idx, shard_total)
     print(f"FULL_EVAL split={split_name} shard={shard_idx}/{shard_total} docs={len(shard_rows)} adapter={adapter_sha}", flush=True)
 
     torch.cuda.init()
     _ = torch.empty(1, device="cuda:0")
-    model, processor, load_meta = load_qwen_vl(repo_id, max_pixels=max_pixels, adapter_path=adapter_dir, load_in_4bit=False, merge_adapter=True)
+    load_pix = max(max_pixels, photo_max_pixels)
+    model, processor, load_meta = load_qwen_vl(repo_id, max_pixels=load_pix, adapter_path=adapter_dir, load_in_4bit=False, merge_adapter=True)
 
     def infer_fn(imgs: list[Any], mpix: int, mtok: int, prompt: str) -> dict[str, Any]:
         return infer_qwen_vl(model, processor, imgs, max_pixels=mpix, max_new_tokens=mtok, prompt=prompt)
 
-    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.06, max_split_depth=2)
     vlm_recs, hyb_recs, lats = [], [], []
     by_ch_lat: dict[str, list[float]] = {}
     by_cx_lat: dict[str, list[float]] = {}
@@ -99,6 +111,8 @@ def run_eval_shard(
                 bgr = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
                 im = Image.fromarray(cv2.cvtColor(adaptive_preprocess(bgr, allow_clahe=False).image_bgr, cv2.COLOR_BGR2RGB))
             imgs.append(im)
+        doc_pix = photo_max_pixels if row["channel"] in ("scan", "photo") else max_pixels
+        cfg = PageExtractionConfig(max_pixels=doc_pix, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.06, max_split_depth=2)
         out = extract_document_page_aware(imgs, infer_fn, cfg, proactive_multipage_bands=proactive_bands)
         lat = float(out["latency_ms"])
         lats.append(lat)
@@ -141,9 +155,12 @@ def run_eval_shard(
     out_p.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
     recs_p = out_dir / f"full_eval_{split_name}_{shard_idx}of{shard_total}_records.jsonl"
     recs_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in vlm_recs) + "\n", encoding="utf-8")
+    hyb_p = out_dir / f"full_eval_{split_name}_{shard_idx}of{shard_total}_hybrid.jsonl"
+    hyb_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in hyb_recs) + "\n", encoding="utf-8")
     (out_dir / "manifest.sha256").write_text(
         f"{hashlib.sha256(out_p.read_bytes()).hexdigest()}  {out_p.name}\n"
-        f"{hashlib.sha256(recs_p.read_bytes()).hexdigest()}  {recs_p.name}\n",
+        f"{hashlib.sha256(recs_p.read_bytes()).hexdigest()}  {recs_p.name}\n"
+        f"{hashlib.sha256(hyb_p.read_bytes()).hexdigest()}  {hyb_p.name}\n",
         encoding="utf-8",
     )
     print(f"DONE elapsed={report['elapsed_seconds']}s gpu_h={report['elapsed_gpu_hours']}", flush=True)

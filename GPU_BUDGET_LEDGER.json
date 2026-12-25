@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 14.3756,
+  "total_gpu_hours_used": 15.0303,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -146,6 +146,13 @@
       "gpu_hours": 1.6686,
       "status": "ERROR_KEYERROR_SAMPLE_IDX_AFTER_FULL_CKPT_SAVE",
       "recorded_at": "2026-12-25T15:02:37+00:00"
+    },
+    {
+      "job": "full-eval",
+      "kernel_id": "jyang10/vietpayable-full-eval-t4",
+      "gpu_hours": 0.6547,
+      "status": "COMPLETE_PASS_DEV_SHARD_0OF2_EM_9867_LF1_9639",
+      "recorded_at": "2026-12-25T16:10:00+00:00"
     }
   ]
 }

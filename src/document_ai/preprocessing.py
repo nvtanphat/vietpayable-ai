@@ -81,7 +81,7 @@ def adaptive_preprocess(image_bgr: np.ndarray, allow_clahe: bool = True) -> Prep
     if quality.needs_deskew:
         h, w = out.shape[:2]
         mat = cv2.getRotationMatrix2D((w / 2.0, h / 2.0), quality.estimated_skew_deg, 1.0)
-        out = cv2.warpAffine(out, mat, (w, h), flags=cv2.INTER_LINEAR, borderMode=cv2.BORDER_REPLICATE)
+        out = cv2.warpAffine(out, mat, (w, h), flags=cv2.INTER_CUBIC, borderMode=cv2.BORDER_REPLICATE)
         inv = cv2.invertAffineTransform(mat)
         inv_mat = [[float(v) for v in row] for row in inv]
         ops.append("deskew")
