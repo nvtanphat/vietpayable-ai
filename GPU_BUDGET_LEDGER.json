@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 12.707,
+  "total_gpu_hours_used": 14.3756,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -139,6 +139,13 @@
       "gpu_hours": 0.05,
       "status": "ERROR_OOM_LM_HEAD_2BAND_3400TOK",
       "recorded_at": "2026-12-25T13:18:34+00:00"
+    },
+    {
+      "job": "sft-recover",
+      "kernel_id": "jyang10/vietpayable-sft-recover-t4",
+      "gpu_hours": 1.6686,
+      "status": "ERROR_KEYERROR_SAMPLE_IDX_AFTER_FULL_CKPT_SAVE",
+      "recorded_at": "2026-12-25T15:02:37+00:00"
     }
   ]
 }

@@ -197,7 +197,7 @@ def main() -> None:
 
     ckpt = save_full_checkpoint(
         model, opt, scaler,
-        {"docs_seen": docs_seen, "examples_seen": examples_seen, "step": steps_done, "init_mode": init_mode},
+        {"sample_idx": docs_seen, "docs_seen": docs_seen, "examples_seen": examples_seen, "step": steps_done, "init_mode": init_mode},
         OUT_DIR, "recovered",
     )
     report = {
