@@ -116,8 +116,8 @@ def extract_with_configured_vlm(
     def infer_fn(imgs: list[Image.Image], mpix: int, mtok: int, prompt: str) -> dict[str, Any]:
         return infer_qwen_vl(model, processor, imgs, max_pixels=mpix, max_new_tokens=mtok, prompt=prompt)
 
-    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=max_tok, segment_max_tokens=max(2560, max_tok))
-    out = extract_document_page_aware(pages, infer_fn, cfg, proactive_multipage_bands=2)
+    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=max_tok, segment_max_tokens=max(2560, max_tok), overlap_ratio=0.06)
+    out = extract_document_page_aware(pages, infer_fn, cfg, proactive_multipage_bands=3)
     pred = out["parsed"]
 
     lines: list[LineItemRecord] = []

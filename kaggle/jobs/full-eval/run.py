@@ -75,9 +75,9 @@ def main() -> None:
     split_name = os.environ.get("EVAL_SPLIT", "dev")
     shard_idx = int(os.environ.get("EVAL_SHARD_IDX", "0"))
     shard_total = int(os.environ.get("EVAL_SHARD_TOTAL", "1"))
-    use_deskew = os.environ.get("EVAL_DESKEW", "0") == "1"
-    max_pixels = int(os.environ.get("EVAL_MAX_PIXELS", "1048576"))
-    proactive_bands = int(os.environ.get("EVAL_MP_BANDS", "2"))
+    use_deskew = os.environ.get("EVAL_DESKEW", "1") == "1"
+    max_pixels = int(os.environ.get("EVAL_MAX_PIXELS", "786432"))
+    proactive_bands = int(os.environ.get("EVAL_MP_BANDS", "3"))
 
     mcfg = load_yaml("configs/models.yaml")
     repo_id = next(c["repo_id"] for c in mcfg["candidates"] if c["key"] == "qwen3_vl_4b")
@@ -96,7 +96,7 @@ def main() -> None:
     def infer_fn(imgs: list[Image.Image], mpix: int, mtok: int, prompt: str) -> dict[str, Any]:
         return infer_qwen_vl(model, processor, imgs, max_pixels=mpix, max_new_tokens=mtok, prompt=prompt)
 
-    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.08, max_split_depth=2)
+    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.06, max_split_depth=2)
     vlm_recs, hyb_recs, lats = [], [], []
     for idx, row in enumerate(shard_rows, start=1):
         dd = data_root / row["split"] / row["document_id"]
