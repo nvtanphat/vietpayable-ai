@@ -220,6 +220,8 @@ def correct_fields(
             raise HTTPException(status_code=404, detail="Invoice not found")
         if int(cur["version"]) != body.expected_version:
             raise HTTPException(status_code=409, detail="Optimistic lock conflict; refresh invoice")
+        if str(cur["status"]) == "draft_created":
+            raise HTTPException(status_code=409, detail="Cannot edit fields after ERPNext draft is created")
         old_vals = {k: str(cur[k]) if cur[k] is not None else None for k in body.updates}
         sets = ", ".join(f"{k} = %s" for k in body.updates)
         params: list[Any] = [body.updates[k] for k in body.updates]
