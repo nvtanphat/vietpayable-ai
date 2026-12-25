@@ -55,7 +55,7 @@ def main() -> None:
     ql, budget = mcfg["qlora_defaults"], mcfg["training_budget"]
     max_pixels = int(mcfg["compute_contract"]["max_pixels_initial"])
     max_seq_tokens = int(os.environ.get("TRAIN_MAX_SEQ_TOKENS", "4096"))
-    deadline_sec = int(os.environ.get("TRAIN_DEADLINE_SECONDS", "12600"))
+    deadline_sec = int(os.environ.get("TRAIN_DEADLINE_SECONDS", "10800"))
     adaptive_prep = os.environ.get("TRAIN_ADAPTIVE_PREP", "0") == "1"
     winner_key = os.environ.get("WINNER_MODEL_KEY", "qwen3_vl_4b")
     repo_id = next(c["repo_id"] for c in mcfg["candidates"] if c["key"] == winner_key)
@@ -71,8 +71,10 @@ def main() -> None:
     torch.cuda.reset_peak_memory_stats(0)
     model, processor, load_meta = load_qwen_vl(repo_id, max_pixels=max_pixels)
     e3_before = eval_e3_cohort(model, processor, data_root, dev_cohort, max_pixels, adaptive=adaptive_prep)
+    print(f"E3_BEFORE={json.dumps(e3_before['taxonomy']['overall'])}", flush=True)
 
     model = prepare_model_for_kbit_training(model, use_gradient_checkpointing=bool(ql["gradient_checkpointing"]))
+    model.config.use_cache = False
     model = get_peft_model(model, LoraConfig(
         r=int(ql["lora_r"]), lora_alpha=int(ql["lora_alpha"]), lora_dropout=float(ql["lora_dropout"]),
         target_modules=list(ql["target_modules"]), bias="none", task_type="CAUSAL_LM",
@@ -125,8 +127,13 @@ def main() -> None:
         scaler.update()
         opt.zero_grad()
     ckpts.append(save_full_checkpoint(model, opt, scaler, {"sample_idx": sample_idx, "step": steps_done}, OUT_DIR, "main"))
+    # Re-enable KV cache and turn off gradient checkpointing so E3_after generation runs at full speed.
+    if hasattr(model, "gradient_checkpointing_disable"):
+        model.gradient_checkpointing_disable()
+    model.config.use_cache = True
     model.eval()
     e3_after = eval_e3_cohort(model, processor, data_root, dev_cohort, max_pixels, adaptive=adaptive_prep)
+    print(f"E3_AFTER={json.dumps(e3_after['taxonomy']['overall'])}", flush=True)
     report = {
         "gate": "G3-MODEL-TRAIN",
         "winner_key": winner_key,

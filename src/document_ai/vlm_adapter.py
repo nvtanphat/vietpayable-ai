@@ -41,29 +41,34 @@ def parse_model_json(text: str) -> tuple[dict[str, Any], bool]:
     return (parsed, True) if isinstance(parsed, dict) else ({}, False)
 
 
-def load_qwen_vl(repo_id: str, max_pixels: int | None = None, adapter_path: str | None = None) -> tuple[Any, Any, dict[str, Any]]:
-    """Load Qwen3-VL in 4-bit NF4 / FP16 compute with SDPA (never bf16/FlashAttn2)."""
+def load_qwen_vl(
+    repo_id: str,
+    max_pixels: int | None = None,
+    adapter_path: str | None = None,
+    load_in_4bit: bool = True,
+) -> tuple[Any, Any, dict[str, Any]]:
+    """Load Qwen3-VL in NF4/FP16 or pure FP16 with SDPA (never bf16/FlashAttn2)."""
     os.environ.setdefault("HF_HOME", "/tmp/hf_home")
     import torch
     from transformers import AutoModelForImageTextToText, AutoProcessor, BitsAndBytesConfig
 
     cfg = load_yaml("configs/models.yaml")["compute_contract"]
     pix_cap = int(max_pixels or cfg["max_pixels_initial"])
-    bnb_cfg = BitsAndBytesConfig(
-        load_in_4bit=True,
-        bnb_4bit_quant_type="nf4",
-        bnb_4bit_use_double_quant=True,
-        bnb_4bit_compute_dtype=torch.float16,
-    )
+    kwargs: dict[str, Any] = {
+        "device_map": {"": 0},
+        "torch_dtype": torch.float16,
+        "attn_implementation": "sdpa",
+    }
+    if load_in_4bit:
+        kwargs["quantization_config"] = BitsAndBytesConfig(
+            load_in_4bit=True,
+            bnb_4bit_quant_type="nf4",
+            bnb_4bit_use_double_quant=True,
+            bnb_4bit_compute_dtype=torch.float16,
+        )
     t0 = time.perf_counter()
     processor: Any = AutoProcessor.from_pretrained(repo_id, max_pixels=pix_cap)
-    model: Any = AutoModelForImageTextToText.from_pretrained(
-        repo_id,
-        quantization_config=bnb_cfg,
-        device_map={"": 0},
-        torch_dtype=torch.float16,
-        attn_implementation="sdpa",
-    )
+    model: Any = AutoModelForImageTextToText.from_pretrained(repo_id, **kwargs)
     if adapter_path:
         from peft import PeftModel
 
@@ -73,6 +78,7 @@ def load_qwen_vl(repo_id: str, max_pixels: int | None = None, adapter_path: str 
         "repo_id": repo_id,
         "load_seconds": round(time.perf_counter() - t0, 2),
         "max_pixels": pix_cap,
+        "load_in_4bit": load_in_4bit,
         "adapter_path": adapter_path,
         "revision": str(getattr(model.config, "_commit_hash", "unknown")),
     }

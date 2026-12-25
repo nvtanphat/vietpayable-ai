@@ -65,6 +65,20 @@ jobs:
     timeout_seconds: 3600
     enable_gpu: true
     script: kaggle/jobs/bench-paddle/run.py
+  bench-ppocr-cpu:
+    slug: vietpayable-bench-ppocr-cpu
+    title: VietPayable Bench PPOCR CPU
+    accelerator: ""
+    timeout_seconds: 10800
+    enable_gpu: false
+    script: kaggle/jobs/bench-ppocr-cpu/run.py
+  bench-paddle-vl:
+    slug: vietpayable-bench-paddle-vl-t4
+    title: VietPayable Bench Paddle VL T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 10800
+    enable_gpu: true
+    script: kaggle/jobs/bench-paddle-vl/run.py
   bench-qwen-2b:
     slug: vietpayable-bench-qwen-2b-t4
     title: VietPayable Bench Qwen 2B T4

@@ -107,7 +107,7 @@ def main() -> None:
             break
     pdf_lat = measure_latency_ms(lambda: extract_from_digital_pdf(sample_pdf or b"", "prof"), warmup=1, repeats=5) if sample_pdf else {}
 
-    winner_key = "qwen3_vl_2b"
+    winner_key = os.environ.get("WINNER_MODEL_KEY", "qwen3_vl_4b")
     adapters = sorted(Path("/kaggle/input").rglob("adapter_config.json"))
     adapter_dir = str(adapters[0].parent) if adapters else None
     bench_reports = sorted(Path("/kaggle/input").rglob("model_benchmark_report.json"))
@@ -119,18 +119,22 @@ def main() -> None:
 
     vlm_prof: dict[str, Any] = {"status": "SKIPPED"}
     if sample_img is not None and torch.cuda.is_available():
-        model, processor, meta = load_qwen_vl(repo_id, max_pixels=max_pixels, adapter_path=adapter_dir)
-        lat = measure_latency_ms(lambda: infer_qwen_vl(model, processor, [sample_img], max_pixels, max_new_tokens=512), warmup=1, repeats=3)
-        parity = check_parity_digest(EXTRACTION_PROMPT, max_pixels, meta["revision"])
-        vlm_prof = {
-            "status": "PASS",
-            "repo_id": repo_id,
-            "adapter_used": bool(adapter_dir),
-            "load_meta": meta,
-            "latency": lat,
-            "peak_vram_gb": round(torch.cuda.max_memory_allocated(0) / (1024**3), 2),
-            "parity": parity,
-        }
+        torch.cuda.init()
+        _ = torch.empty(1, device="cuda:0")
+        modes: dict[str, Any] = {}
+        for mode_name, is_4bit in (("nf4_4bit_sdpa", True), ("fp16_native_sdpa", False)):
+            torch.cuda.reset_peak_memory_stats(0)
+            model, processor, meta = load_qwen_vl(repo_id, max_pixels=max_pixels, adapter_path=adapter_dir, load_in_4bit=is_4bit)
+            lat = measure_latency_ms(lambda: infer_qwen_vl(model, processor, [sample_img], max_pixels, max_new_tokens=512), warmup=1, repeats=3)
+            modes[mode_name] = {
+                "load_meta": meta,
+                "latency": lat,
+                "peak_vram_gb": round(torch.cuda.max_memory_allocated(0) / (1024**3), 2),
+                "parity": check_parity_digest(EXTRACTION_PROMPT, max_pixels, meta["revision"]),
+            }
+            del model, processor
+            torch.cuda.empty_cache()
+        vlm_prof = {"status": "PASS", "repo_id": repo_id, "adapter_used": bool(adapter_dir), "modes": modes}
 
     report = {
         "gate": "G4-G6-PROFILE-AND-CALIBRATION",
