@@ -1,12 +1,15 @@
 {
   "schema_version": 1,
-  "status": "not_locked",
-  "source_commit": null,
+  "status": "locked_synthetic_mvp",
+  "source_commit": "2e01ae7436c5a10247fa1c813ca0e3480a588cf1",
+  "qa_e2e_verified_commit": "9516f061220c3ea65a074388f7115dcc7f3d2675",
   "dataset_manifest_sha256": "c428568dbd0f358c27c47ef3243a1931ee021da82680ca3e289287ceb8e4b84e",
   "dataset_archive_sha256": "21f18686e9971071493295f98224a95b346bcf341a38b0312bbbeb36b7d3948a",
   "dataset_pages": 2651,
   "selected_model": "Qwen/Qwen3-VL-4B-Instruct",
-  "adapter_sha256": null,
+  "serving_mode": "fp16_native_sdpa_merged_lora",
+  "adapter_sha256": "0e3e5d3ccabc6255ae34cea5bca8a7ba1f8b6f725ab35608d0bd85367f181bd0",
+  "adapter_trainer_state_sha256": "a96db8fc983a205637afd735818ae1744e16ff573781076994fce51c857522da",
   "processor_revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
   "tokenizer_revision": "ebb281ec70b05090aa6165b016eac8ec08e71b17",
   "prompt_sha256": "2c7ae35c69c4f607cde4583e22802c8842a51812da331f712229a0ea74aeda78",
@@ -14,19 +17,27 @@
   "calibration_policy_sha256": "aed1bca4c2159440aab1135dc3366a5c6ed3e92799e7a8b42b8db40ff3278535",
   "tax_rules_sha256": "3e8312ab0540fe096377d97889545e4dfcfae0a8676a712085d0cdadb7a6550d",
   "matching_policy_sha256": "aed1bca4c2159440aab1135dc3366a5c6ed3e92799e7a8b42b8db40ff3278535",
-  "dependency_lock_sha256": "54f3c88ee41f9cc3f8e820c9fce68b3b562af41fa6fa7564f806eb54caf1525a",
-  "evaluation_report_sha256": null,
+  "dependency_lock_sha256": "6b0330a8791bd79c33050f2f60ef2c3ab26563bcbcc23b8b84d2242a310075c5",
+  "evaluation_report_sha256": "50e910e2a32690eac6b7eeeba66fcb0c2f9ad740c6a7f6ed060bfa0ce9fe77e5",
   "gates": {
     "G0": "PASS",
     "G1": "PASS",
     "G2": "PASS",
-    "G3": "IN_PROGRESS",
+    "G3": "PASS",
     "G4": "PASS",
     "G5": "PASS",
     "G6": "PASS",
     "G7a": "PASS",
     "G7b": "DEFERRED",
-    "G8": "IN_PROGRESS",
+    "G8": "PASS",
     "G9": "BLOCKED"
-  }
+  },
+  "external_blockers": [
+    "G9: zero authorized real Vietnamese VAT originals available (synthetic metrics are not real-world generalization)",
+    "Legal review (§3.7): ND 254/2026, TT 91/2026, QD 1233/QD-CT (XML v2.1.1), VAT 8% expiry (2026-12-31), PDPL 91/2025/QH15 pending_legal_review",
+    "Docker daemon unavailable inside Kaggle kernels (packaging files present; runtime check BLOCKED)",
+    "Interactive live demo ingress unavailable via Kaggle CLI batch kernels (recorded Playwright WebM demo provided)",
+    "Statistical false-accept bound <=0.5%: synthetic dev calibration (n=20) gives 95% exact Clopper-Pearson upper bound 0.139108 (598+ independent error-free docs required)",
+    "Single-pass VLM JSON truncation on 38-line multipage_invoices (>2,048 output tokens): multipage_merge.py implemented for per-page extraction; Digital PDF IR extracts these at 1.0000 EM / 0.9966-1.0000 Line F1 in 150.5 ms"
+  ]
 }
