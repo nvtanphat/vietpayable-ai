@@ -37,14 +37,20 @@ class ErpNextClient:
             "Accept": "application/json",
         }
 
+    def _request(self, method: str, path: str, **kwargs: Any) -> httpx.Response:
+        try:
+            with httpx.Client(timeout=self.timeout, headers=self.headers) as client:
+                return client.request(method, f"{self.base_url}{path}", **kwargs)
+        except httpx.HTTPError as exc:
+            raise ErpIntegrationError(f"ERPNext transport error ({type(exc).__name__}): {exc}") from exc
+
     def lookup_by_external_ref(self, external_ref: str) -> str | None:
         """Query ERPNext by stable external reference before retrying draft creation."""
         params = {
             "filters": json.dumps([["bill_no", "=", external_ref]]),
             "fields": json.dumps(["name", "docstatus"]),
         }
-        with httpx.Client(timeout=self.timeout, headers=self.headers) as client:
-            resp = client.get(f"{self.base_url}/api/resource/Purchase Invoice", params=params)
+        resp = self._request("GET", "/api/resource/Purchase Invoice", params=params)
         if resp.status_code >= 400:
             raise ErpIntegrationError(f"ERPNext lookup failed ({resp.status_code}): {resp.text[:300]}")
         rows = resp.json().get("data", [])
@@ -52,8 +58,7 @@ class ErpNextClient:
 
     def fetch_po_and_receipt_state(self, po_number: str) -> dict[str, Any]:
         """Re-read live PO state from ERPNext before draft approval/creation."""
-        with httpx.Client(timeout=self.timeout, headers=self.headers) as client:
-            resp = client.get(f"{self.base_url}/api/resource/Purchase Order/{po_number}")
+        resp = self._request("GET", f"/api/resource/Purchase Order/{po_number}")
         if resp.status_code >= 400:
             raise ErpIntegrationError(f"ERPNext PO read failed ({resp.status_code}): {resp.text[:300]}")
         return dict(resp.json().get("data", {}))
@@ -66,8 +71,7 @@ class ErpNextClient:
         body = {**payload, "bill_no": external_ref, "docstatus": 0}
         if self.company:
             body.setdefault("company", self.company)
-        with httpx.Client(timeout=self.timeout, headers=self.headers) as client:
-            resp = client.post(f"{self.base_url}/api/resource/Purchase Invoice", json=body)
+        resp = self._request("POST", "/api/resource/Purchase Invoice", json=body)
         if resp.status_code >= 400:
             raise ErpIntegrationError(f"ERPNext draft creation failed ({resp.status_code}): {resp.text[:300]}")
         data = dict(resp.json().get("data", {}))

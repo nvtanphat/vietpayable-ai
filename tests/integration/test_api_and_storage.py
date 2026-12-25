@@ -47,6 +47,24 @@ def test_password_hash_and_signed_token() -> None:
     assert require_approver({"sub": "approver1", "role": "approver"})["role"] == "approver"
 
 
+def test_erpnext_client_wraps_transport_errors() -> None:
+    import socket
+
+    from integrations.erpnext import ErpIntegrationError, ErpNextClient
+
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
+        s.bind(("127.0.0.1", 0))
+        dead_port = s.getsockname()[1]
+    client = ErpNextClient(RuntimeSettings(
+        erpnext_base_url=f"http://127.0.0.1:{dead_port}",
+        erpnext_api_key="test-key",
+        erpnext_api_secret="test-secret",
+        erpnext_timeout_seconds=1.0,
+    ))
+    with pytest.raises(ErpIntegrationError, match="transport error"):
+        client.lookup_by_external_ref("INV-TEST-001")
+
+
 def test_excel_export_preserves_leading_zeros() -> None:
     xlsx_bytes = export_invoices_excel([
         {
