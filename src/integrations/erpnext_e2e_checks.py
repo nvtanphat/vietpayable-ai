@@ -44,7 +44,7 @@ def _build_xml(seed: dict[str, Any]) -> bytes:
         f'<ThTien>13500000</ThTien><TSuat>0.08</TSuat></HHDVu></DSHHDVu>'
         f'<TToan><TgTCThue>13500000</TgTCThue><TgTThue>1080000</TgTThue><TgTTTBSo>14580000</TgTTTBSo></TToan>'
         f'</NDHDon></DLHDon></HDon>'
-    ).encode("utf-8")
+    ).encode()
 
 
 def run_erpnext_e2e_checks(

@@ -80,8 +80,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     setMsg(null);
     try {
       await saveCorrections(session.access_token, inv.id, inv.version, reason, draft);
-      setMsg({ kind: "ok", text: "Saved user corrections and recorded audit event." });
       await load();
+      setMsg({ kind: "ok", text: "Saved user corrections and recorded audit event." });
     } catch (e) {
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "Save failed" });
     } finally {
@@ -94,8 +94,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     setMsg(null);
     try {
       await approveInvoice(session.access_token, inv.id, inv.version);
-      setMsg({ kind: "ok", text: "Invoice approved." });
       await load();
+      setMsg({ kind: "ok", text: "Invoice approved." });
     } catch (e) {
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "Approval failed" });
     } finally {

@@ -10,7 +10,11 @@ import time
 from pathlib import Path
 from typing import Any
 
-from document_ai.eval.benchmark_helpers import gold_view_from_canonical, locate_source_and_dataset, select_stratified_dev_cohort
+from document_ai.eval.benchmark_helpers import (
+    gold_view_from_canonical,
+    locate_source_and_dataset,
+    select_stratified_dev_cohort,
+)
 from document_ai.eval.error_analysis import evidence_support_from_text, summarize_with_taxonomy
 from domain.config import load_yaml
 

@@ -17,14 +17,14 @@ apps/api/            # FastAPI backend, auth, RBAC, audited edits, export
 apps/web/            # Two-screen React/TypeScript UI (Inbox + Review Workspace)
 src/domain/          # Config, Unicode/Decimal values, contracts, tax rules, XML, approval
 src/reconciliation/  # Entity resolution & deterministic 3-way matching
-src/data_engine/     # Synthetic procurement ledger, invoices, renderer, acquisition, validator
+src/data_engine/     # Synthetic ledger, invoices, HTML/CSS/SVG + XML renderers, validator
 src/document_ai/     # Document IR, preprocessing, dynamic crops, grounding, metrics, VLM adapter
-src/integrations/    # Safe storage, JSON/XLSX export, real ERPNext REST client
+src/integrations/    # Safe storage, JSON/XLSX export, real ERPNext v15 REST client & seed/E2E
 src/workers/         # PostgreSQL connection, migrations, durable job queue, outbox, worker
-kaggle/jobs/         # Thin Kaggle CLI entrypoints (infra, data, test, benchmark, train, e2e)
+kaggle/jobs/         # Thin Kaggle CLI entrypoints (infra, data, test, benchmark, train, erpnext, e2e)
 configs/             # Centralized YAML policies, datasets, tax rules, models, Kaggle budget
 infra/               # PostgreSQL migrations & Docker packaging deliverables
-tests/               # Unit, mutation, approval, and storage tests
+tests/               # Domain-grouped unit, mutation, approval, storage & PG concurrency tests
 ```
 
 ## Quick Start (Kaggle CLI Controller)
