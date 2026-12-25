@@ -118,13 +118,20 @@ def run_unified_playwright_flow(
 
         page.locator("tbody tr", has_text="digital_pdf").first.locator("button:has-text('Review')").click()
         page.wait_for_selector("text=Page 1 / 2", timeout=15000)
+        page.wait_for_selector("img[alt]", timeout=15000)
+        try:
+            page.wait_for_selector("svg rect", timeout=8000)
+        except Exception:
+            checks["svg_wait_timeout"] = True
+        time.sleep(0.8)
         checks["svg_evidence_boxes"] = page.locator("svg rect").count()
         page.screenshot(path=str(demo_dir / "03_multipage_evidence_p1.png"))
-        page.click("button:has-text('Next')")
+        page.get_by_role("button", name="Next", exact=True).click()
         page.wait_for_selector("text=Page 2 / 2", timeout=15000)
-        time.sleep(1)
+        time.sleep(1.5)
         page.screenshot(path=str(demo_dir / "04_multipage_p2.png"))
         page.click("button:has-text('Back to Inbox')")
+        page.wait_for_selector("text=Invoice Inbox", timeout=15000)
 
         page.locator("tbody tr", has_text="0000902").first.locator("button:has-text('Review')").click()
         page.wait_for_selector("text=Review Workspace:", timeout=15000)
