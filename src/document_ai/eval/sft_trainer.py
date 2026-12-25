@@ -125,6 +125,29 @@ def eval_e3_cohort(
     }
 
 
+def build_prompt_target_sft_tensors(
+    processor: Any,
+    views: list[Any],
+    prompt: str,
+    target_json: str,
+    max_seq_tokens: int,
+) -> tuple[dict[str, Any], Any, bool]:
+    """Build assistant-only masked SFT tensors for an arbitrary (views, prompt, json) sample."""
+    content = [{"type": "image", "image": im} for im in views]
+    content.append({"type": "text", "text": prompt})
+    prompt_text = processor.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
+    full_text = prompt_text + target_json + (processor.tokenizer.eos_token or "")
+    prompt_len = int(processor(text=[prompt_text], images=views, return_tensors="pt")["input_ids"].shape[-1])
+    batch = processor(text=[full_text], images=views, return_tensors="pt")
+    total_len = int(batch["input_ids"].shape[-1])
+    if total_len > max_seq_tokens:
+        return {}, None, True
+    batch = batch.to("cuda:0")
+    labels = batch["input_ids"].clone()
+    labels[:, :prompt_len] = -100
+    return batch, labels, False
+
+
 def build_sft_tensors(
     processor: Any,
     dd: Path,
@@ -136,19 +159,7 @@ def build_sft_tensors(
 ) -> tuple[dict[str, Any], Any, bool]:
     """Build masked prompt+target SFT tensors; flag samples exceeding max_seq_tokens."""
     views = load_doc_views(dd, pages, max_pixels, adaptive=adaptive)
-    content = [{"type": "image", "image": im} for im in views]
-    content.append({"type": "text", "text": EXTRACTION_PROMPT})
-    prompt_text = processor.apply_chat_template([{"role": "user", "content": content}], tokenize=False, add_generation_prompt=True)
-    full_text = prompt_text + gold_json_target(canon) + (processor.tokenizer.eos_token or "")
-    prompt_len = int(processor(text=[prompt_text], images=views, return_tensors="pt")["input_ids"].shape[-1])
-    batch = processor(text=[full_text], images=views, return_tensors="pt")
-    total_len = int(batch["input_ids"].shape[-1])
-    if total_len > max_seq_tokens:
-        return {}, None, True
-    batch = batch.to("cuda:0")
-    labels = batch["input_ids"].clone()
-    labels[:, :prompt_len] = -100
-    return batch, labels, False
+    return build_prompt_target_sft_tensors(processor, views, EXTRACTION_PROMPT, gold_json_target(canon), max_seq_tokens)
 
 
 def should_promote(before: dict[str, Any], after: dict[str, Any]) -> bool:

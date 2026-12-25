@@ -1,0 +1,11 @@
+schema_version: 1
+policy_version: "1.0.0"
+calibration:
+  false_accept_target_upper_bound: 0.005
+  confidence_level: 0.95
+  min_independent_docs_zero_error: 598
+  bins: 10
+  require_human_approval_until_verified: true
+  default_doc_abstention_threshold: 0.95
+  vlm_requires_independent_evidence: true
+  temperature: 1.0

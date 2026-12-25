@@ -36,6 +36,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewKind, setPreviewKind] = useState<"image" | "text">("text");
   const [pageNum, setPageNum] = useState(1);
+  const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
+  const [activeField, setActiveField] = useState<string | null>(null);
 
   async function loadPage(route: string, page: number) {
     const isXml = route === "xml";
@@ -79,6 +81,14 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
 
   const inv = detail.invoice;
   const lineItems = inv.extracted_json?.line_items ?? [];
+  const evidenceBoxes = EDIT_FIELDS.map((f) => {
+    const node = (inv.extracted_json ?? {})[f.key] as { evidence?: { page?: number | null; polygon?: number[][] | null } } | undefined;
+    const poly = node?.evidence?.polygon;
+    if (!poly || poly.length !== 4 || (node?.evidence?.page ?? 1) !== pageNum) return null;
+    const xs = poly.map((p) => Number(p[0]));
+    const ys = poly.map((p) => Number(p[1]));
+    return { key: f.key, x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+  }).filter((b): b is { key: string; x: number; y: number; w: number; h: number } => b !== null);
 
   async function handleSave() {
     setBusy(true);
@@ -197,7 +207,33 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           </div>
           {previewUrl ? (
             previewKind === "image" ? (
-              <img src={previewUrl} alt={inv.filename} style={{ width: "100%", height: "auto", display: "block", borderTop: "1px solid #edf2f7" }} />
+              <div style={{ position: "relative", borderTop: "1px solid #edf2f7" }}>
+                <img
+                  src={previewUrl}
+                  alt={inv.filename}
+                  onLoad={(e) => setImgSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+                  style={{ width: "100%", height: "auto", display: "block" }}
+                />
+                {imgSize.w > 0 && evidenceBoxes.length > 0 && (
+                  <svg
+                    viewBox={`0 0 ${(imgSize.w / 1.6).toFixed(1)} ${(imgSize.h / 1.6).toFixed(1)}`}
+                    style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}
+                  >
+                    {evidenceBoxes.map((b) => (
+                      <rect
+                        key={b.key}
+                        x={b.x}
+                        y={b.y}
+                        width={Math.max(4, b.w)}
+                        height={Math.max(4, b.h)}
+                        fill={activeField === b.key ? "rgba(37, 99, 235, 0.25)" : "rgba(16, 185, 129, 0.14)"}
+                        stroke={activeField === b.key ? "#1d4ed8" : "#059669"}
+                        strokeWidth={activeField === b.key ? 2 : 1}
+                      />
+                    ))}
+                  </svg>
+                )}
+              </div>
             ) : (
               <iframe className="doc-frame" src={previewUrl} title={inv.filename} />
             )
@@ -220,6 +256,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                     id={`fld-${f.key}`}
                     disabled={inv.status === "draft_created"}
                     value={draft[f.key] ?? ""}
+                    onFocus={() => setActiveField(f.key)}
+                    onBlur={() => setActiveField(null)}
                     onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                   />
                 </div>

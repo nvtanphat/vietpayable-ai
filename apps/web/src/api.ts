@@ -38,6 +38,7 @@ export interface InvoiceDetail {
     page_count?: number;
     extracted_json: {
       line_items?: Array<Record<string, { raw?: string; normalized?: string | number | null }>>;
+      [key: string]: unknown;
     };
   };
   audit_events: AuditEvent[];

@@ -69,6 +69,9 @@ def main() -> None:
     report = {"gate": "G5-UNIT-AND-QA", "status": overall, "checks": results}
     out = OUT_DIR / "business_test_report.json"
     out.write_text(json.dumps(report, indent=2), encoding="utf-8")
+    freeze = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, check=False)
+    if freeze.returncode == 0:
+        (OUT_DIR / "requirements.lock").write_text(freeze.stdout, encoding="utf-8")
     h = hashlib.sha256(out.read_bytes()).hexdigest()
     (OUT_DIR / "manifest.sha256").write_text(f"{h}  {out.name}\n", encoding="utf-8")
     print(json.dumps(report, indent=2))

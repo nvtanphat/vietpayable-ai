@@ -135,3 +135,17 @@ jobs:
     timeout_seconds: 5400
     enable_gpu: true
     script: kaggle/jobs/recovery-ablation/run.py
+  sft-recover:
+    slug: vietpayable-sft-recover-t4
+    title: VietPayable SFT Recover T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 12600
+    enable_gpu: true
+    script: kaggle/jobs/sft-recover/run.py
+  full-eval:
+    slug: vietpayable-full-eval-t4
+    title: VietPayable Full Eval T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 14400
+    enable_gpu: true
+    script: kaggle/jobs/full-eval/run.py

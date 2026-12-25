@@ -18,13 +18,6 @@ entity_resolution:
   auto_match_exact_only: true
   top_k_candidates: 5
   reject_attribute_mismatch: true
-calibration:
-  false_accept_target_upper_bound: 0.005
-  confidence_level: 0.95
-  min_independent_docs_zero_error: 598
-  bins: 10
-  require_human_approval_until_verified: true
-  default_doc_abstention_threshold: 0.95
 reason_codes:
   - MATCHED
   - PARTIAL_RECEIPT_OK

@@ -89,14 +89,17 @@ def create_erp_draft(
             raise HTTPException(status_code=409, detail="Human approval required before ERPNext draft creation")
         ext_ref = str(inv["document_id"])
         extracted = inv["extracted_json"] or {}
-        items = [
-            {
+        items = []
+        for ln in extracted.get("line_items", []):
+            item_row: dict[str, Any] = {
                 "item_code": (ln.get("sku") or {}).get("normalized"),
-                "qty": float(str((ln.get("quantity") or {}).get("normalized") or "0")),
-                "rate": float(str((ln.get("unit_price") or {}).get("normalized") or "0")),
+                "qty": str((ln.get("quantity") or {}).get("normalized") or "0"),
+                "rate": str((ln.get("unit_price") or {}).get("normalized") or "0"),
             }
-            for ln in extracted.get("line_items", [])
-        ]
+            for link_key in ("purchase_order", "po_detail", "purchase_receipt", "pr_detail"):
+                if ln.get(link_key):
+                    item_row[link_key] = str(ln[link_key])
+            items.append(item_row)
         payload = {
             "supplier": str(inv["seller_name"] or ""),
             "bill_date": str(inv["invoice_date"] or ""),
