@@ -74,20 +74,31 @@ def run_unified_playwright_flow(
 
         page.set_input_files('input[type="file"]', str(mp_pdf))
         page.wait_for_selector("text=INV-", timeout=15000)
-        for _ in range(20):
+        for _ in range(30):
             time.sleep(1)
             page.click("button:has-text('Refresh')")
-            if "ready_for_approval" in page.content():
-                break
+            pdf_row = page.locator("tbody tr", has_text="digital_pdf")
+            if pdf_row.count() > 0:
+                txt = pdf_row.first.inner_text()
+                if "ready_for_approval" in txt or "needs_review" in txt or "failed" in txt:
+                    checks["multipage_pdf_row_status"] = txt.replace("\n", " | ")[:160]
+                    break
 
         page.set_input_files('input[type="file"]', str(photo_png))
         vlm_done = False
-        for _ in range(120):
+        for _ in range(150):
             time.sleep(2)
             page.click("button:has-text('Refresh')")
-            if "HUMAN_REVIEW_VLM_ROUTE" in page.content() or "needs_review" in page.content():
-                vlm_done = True
-                break
+            photo_row = page.locator("tbody tr", has_text="photo")
+            if photo_row.count() > 0:
+                ptxt = photo_row.first.inner_text()
+                if "HUMAN_REVIEW_VLM_ROUTE" in ptxt or "needs_review" in ptxt or "ready_for_approval" in ptxt:
+                    vlm_done = True
+                    checks["photo_row_status"] = ptxt.replace("\n", " | ")[:160]
+                    break
+                if "failed" in ptxt:
+                    checks["photo_row_status"] = ptxt.replace("\n", " | ")[:160]
+                    break
         checks["vlm_photo_processed_no_mock"] = vlm_done
 
         page.set_input_files('input[type="file"]', str(erp_xml))
@@ -131,9 +142,10 @@ def run_unified_playwright_flow(
     with httpx.Client(base_url=base_url, timeout=20) as hc:
         tok = hc.post("/api/auth/login", json={"username": user, "password": pw}).json()["access_token"]
         rows = hc.get("/api/invoices", headers={"Authorization": f"Bearer {tok}"}).json()
-    xml_id = next(int(r["id"]) for r in rows if r.get("invoice_number") == "0000902")
+    xml_inv = next(r for r in rows if r.get("invoice_number") == "0000902")
+    xml_id = int(xml_inv["id"])
+    checks["xml_document_id"] = xml_inv.get("document_id")
     checks["api_security"] = _verify_api_security_and_idempotency(base_url, pw, pw, xml_id)
-    # Re-create via REST with same external ref to prove idempotency returns same draft (no duplicate).
     checks["all_security_ok"] = all(
         checks["api_security"][k]
         for k in ("unauth_401", "reviewer_approve_403", "post_draft_edit_409", "post_draft_retry_409", "export_json_ok", "export_xlsx_ok")

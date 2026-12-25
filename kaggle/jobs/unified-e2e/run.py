@@ -68,7 +68,7 @@ def _pick_dev_files(data_root: Path) -> tuple[Path, Path]:
         if r.get("split") != "dev":
             continue
         dd = data_root / "dev" / r["document_id"]
-        if r.get("stratum") == "multipage_invoices" and mp_pdf is None and (dd / "invoice.pdf").is_file():
+        if r.get("stratum") == "multipage_invoices" and len(r.get("pages", [])) == 2 and mp_pdf is None and (dd / "invoice.pdf").is_file():
             mp_pdf = dd / "invoice.pdf"
         if r.get("channel") == "photo" and photo_png is None:
             photo_png = dd / r["pages"][0]
@@ -153,6 +153,8 @@ def main() -> None:
 
     api_p = subprocess.Popen([sys.executable, "-m", "uvicorn", "apps.api.app:app", "--host", "127.0.0.1", "--port", str(api_port)], cwd=work_src, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     wrk_p = subprocess.Popen([sys.executable, "-c", "from domain.config import RuntimeSettings; from workers.runner import run_worker_forever; run_worker_forever(RuntimeSettings())"], cwd=work_src, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    pw_checks: dict[str, Any] = {"status": "FAIL"}
+    idemp_ok = False
     try:
         base_url = f"http://127.0.0.1:{api_port}"
         for _ in range(40):
@@ -164,8 +166,25 @@ def main() -> None:
         mp_pdf, photo_png = _pick_dev_files(data_root)
         erp_xml = _build_matching_erp_xml(seed, Path("/tmp/erp_invoice_0000902.xml"))
         pw_checks = run_unified_playwright_flow(base_url, "e2e_approver", pw_plain, mp_pdf, photo_png, erp_xml, DEMO_DIR)
+        from integrations.erpnext import ErpNextClient
+
+        ext_ref = str(pw_checks.get("xml_document_id") or "")
+        ui_draft_id = str((pw_checks.get("api_security") or {}).get("erp_draft_id") or "")
+        if ext_ref and ui_draft_id:
+            dup = ErpNextClient(settings).create_draft_purchase_invoice(
+                {"supplier": seed["supplier"], "bill_date": "2026-06-15", "currency": "VND", "items": [{"item_code": seed["item_code"], "qty": "90", "rate": "150000"}]},
+                external_ref=ext_ref,
+            )
+            idemp_ok = bool(dup.already_existed and dup.draft_id == ui_draft_id)
     finally:
         api_p.terminate(); wrk_p.terminate(); erp_srv.terminate()
+        for label, proc in (("API", api_p), ("WORKER", wrk_p), ("ERPNEXT", erp_srv)):
+            try:
+                _, err_out = proc.communicate(timeout=5)
+                if err_out and pw_checks.get("status") != "PASS":
+                    print(f"=== {label} STDERR TAIL ===\n{err_out[-2000:]}", flush=True)
+            except Exception:
+                proc.kill()
         _run(["su", "-", "postgres", "-c", f"{pg_bin}/pg_ctl -D {pg_data} stop -m fast"])
 
     db_cmd = f"cd {BENCH_DIR} && bench --site {SITE} mariadb -N -e \"SELECT COUNT(*), docstatus FROM \\`tabPurchase Invoice\\` GROUP BY docstatus;\""
@@ -174,15 +193,20 @@ def main() -> None:
         "gate": "PHASE-G-UNIFIED-E2E",
         "pg_concurrency_rc": pg_test.returncode,
         "playwright": pw_checks,
+        "erp_idempotency_same_draft": idemp_ok,
         "mariadb_purchase_invoices_count_docstatus": db_row,
         "adapter_dir": adapter_dir,
-        "status": "PASS" if (pg_test.returncode == 0 and pw_checks["status"] == "PASS" and db_row == "1\t0") else "FAIL",
+        "status": "PASS" if (pg_test.returncode == 0 and pw_checks["status"] == "PASS" and idemp_ok and db_row == "1\t0") else "FAIL",
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
         "elapsed_gpu_hours": round((time.perf_counter() - t0) / 3600.0, 4),
     }
     rp = OUT_DIR / "unified_e2e_report.json"
     rp.write_text(json.dumps(report, indent=2, ensure_ascii=False), encoding="utf-8")
-    (OUT_DIR / "manifest.sha256").write_text(f"{hashlib.sha256(rp.read_bytes()).hexdigest()}  {rp.name}\n", encoding="utf-8")
+    manifest_lines = [f"{hashlib.sha256(rp.read_bytes()).hexdigest()}  {rp.name}"]
+    for fp in sorted(DEMO_DIR.glob("*")):
+        if fp.is_file():
+            manifest_lines.append(f"{hashlib.sha256(fp.read_bytes()).hexdigest()}  demo/{fp.name}")
+    (OUT_DIR / "manifest.sha256").write_text("\n".join(manifest_lines) + "\n", encoding="utf-8")
     print(json.dumps(report, indent=2, ensure_ascii=False), flush=True)
     if report["status"] != "PASS":
         sys.exit(1)
