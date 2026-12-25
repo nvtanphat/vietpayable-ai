@@ -108,8 +108,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     setMsg(null);
     try {
       const res = await createErpDraft(session.access_token, inv.id);
-      setMsg({ kind: "ok", text: `ERPNext Draft created: ${res.erp_draft_id}` });
       await load();
+      setMsg({ kind: "ok", text: `ERPNext Draft created: ${res.erp_draft_id}` });
     } catch (e) {
       setMsg({ kind: "err", text: e instanceof Error ? e.message : "ERPNext draft failed" });
     } finally {
@@ -125,6 +125,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           <h1 className="page-title">Review Workspace: {inv.document_id}</h1>
           <p className="page-hint">
             Status: <strong>{inv.status}</strong> · Version: v{inv.version} · Route: {inv.route}
+            {inv.calibration_prob != null ? ` · Confidence: ${(inv.calibration_prob * 100).toFixed(1)}%` : ""}
             {inv.erp_draft_id ? ` · ERP Draft: ${inv.erp_draft_id}` : ""}
           </p>
         </div>
@@ -173,7 +174,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           <div className="panel">
             <div className="panel-head">
               <h2>Extracted &amp; Editable Fields</h2>
-              <button className="btn btn-primary" disabled={busy} onClick={handleSave}>Save corrections</button>
+              <button className="btn btn-primary" disabled={busy || inv.status === "draft_created"} onClick={handleSave}>Save corrections</button>
             </div>
             <div className="field-grid">
               {EDIT_FIELDS.map((f) => (
@@ -181,6 +182,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                   <label htmlFor={`fld-${f.key}`}>{f.label}</label>
                   <input
                     id={`fld-${f.key}`}
+                    disabled={inv.status === "draft_created"}
                     value={draft[f.key] ?? ""}
                     onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                   />
