@@ -34,7 +34,7 @@ def _run(cmd: list[str], cwd: Path | None = None, env: dict[str, str] | None = N
 
 
 def _setup_system() -> Path:
-    pkgs = ["fastapi", "uvicorn", "psycopg[binary]", "python-multipart", "httpx", "pydantic", "pydantic-settings", "PyYAML", "defusedxml", "openpyxl", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "playwright", "pytest"]
+    pkgs = ["fastapi", "uvicorn", "psycopg[binary]", "python-multipart", "httpx", "pydantic", "pydantic-settings", "PyYAML", "defusedxml", "openpyxl", "pypdf", "pypdfium2", "pdfplumber", "playwright", "pytest"]
     _run([sys.executable, "-m", "pip", "install", "-q", *pkgs], timeout=300)
     if not Path("/usr/lib/postgresql").is_dir():
         _run(["apt-get", "update", "-qq"], timeout=180)

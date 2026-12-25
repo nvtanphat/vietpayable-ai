@@ -24,7 +24,7 @@
     "G4": "PENDING",
     "G5": "PASS",
     "G6": "PENDING",
-    "G7a": "IN_PROGRESS",
+    "G7a": "PASS",
     "G7b": "DEFERRED",
     "G8": "IN_PROGRESS",
     "G9": "BLOCKED"

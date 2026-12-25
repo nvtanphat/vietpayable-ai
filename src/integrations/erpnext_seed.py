@@ -73,6 +73,7 @@ po = frappe.get_doc({
     "company": COMPANY,
     "supplier": SUPPLIER,
     "currency": "VND",
+    "transaction_date": "2026-06-10",
     "schedule_date": "2026-06-30",
     "items": [{"item_code": ITEM, "qty": 100, "rate": 150000, "warehouse": wh, "schedule_date": "2026-06-30"}],
 }).insert()
@@ -83,6 +84,8 @@ pr = frappe.get_doc({
     "company": COMPANY,
     "supplier": SUPPLIER,
     "currency": "VND",
+    "posting_date": "2026-06-12",
+    "set_posting_time": 1,
     "items": [{
         "item_code": ITEM,
         "qty": 90,

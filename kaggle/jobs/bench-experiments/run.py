@@ -18,7 +18,7 @@ OUT_DIR = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path.
 
 def main() -> None:
     t0 = time.perf_counter()
-    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "openpyxl", "opencv-python-headless"]
+    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl", "opencv-python-headless"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     work_src = Path("/tmp/vp_exp_src")
     if work_src.exists():
@@ -35,13 +35,13 @@ def main() -> None:
     _, data_root = locate_source_and_dataset(work_src, Path("/tmp/vp_exp_data"))
     mcfg = load_yaml("configs/models.yaml")
     max_pixels = int(mcfg["compute_contract"]["max_pixels_initial"])
-    winner_key = os.environ.get("WINNER_MODEL_KEY", "qwen3_vl_2b")
+    winner_key = os.environ.get("WINNER_MODEL_KEY", "qwen3_vl_4b")
     for rep in sorted(Path("/kaggle/input").rglob("*_winner.json")):
         w = json.loads(rep.read_text(encoding="utf-8")).get("winner")
         if w:
             winner_key = str(w)
     repo_id = next(c["repo_id"] for c in mcfg["candidates"] if c["key"] == winner_key)
-    cohort = select_stratified_dev_cohort(data_root, limit=24)
+    cohort = select_stratified_dev_cohort(data_root, limit=18)
 
     baseline = eval_qwen_cohort(repo_id, data_root, cohort, max_pixels=max_pixels, adaptive=False, crops=False)
     e1_adaptive = eval_qwen_cohort(repo_id, data_root, cohort, max_pixels=max_pixels, adaptive=True, crops=False)

@@ -19,7 +19,7 @@ WORK_DATA = Path("/tmp/vp_ora_data")
 
 
 def _bootstrap() -> Path:
-    pkgs = ["PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "openpyxl"]
+    pkgs = ["PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     if WORK_SRC.exists():
         shutil.rmtree(WORK_SRC)

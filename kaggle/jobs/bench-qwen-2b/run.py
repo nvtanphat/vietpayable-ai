@@ -13,7 +13,7 @@ Path(os.environ["HF_HOME"]).mkdir(parents=True, exist_ok=True)
 
 
 def main() -> None:
-    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "openpyxl", "opencv-python-headless"]
+    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl", "opencv-python-headless"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     work_src = Path("/tmp/vp_q_src")
     if work_src.exists():

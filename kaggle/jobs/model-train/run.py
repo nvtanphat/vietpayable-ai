@@ -22,7 +22,7 @@ WORK_DATA = Path("/tmp/vp_train_data")
 
 
 def _bootstrap() -> Path:
-    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "openpyxl"]
+    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     if WORK_SRC.exists():
         shutil.rmtree(WORK_SRC)
@@ -52,7 +52,7 @@ def _eval_model(model: Any, processor: Any, data_root: Path, rows: list[dict[str
     for row in rows:
         dd = data_root / row["split"] / row["document_id"]
         canon = json.loads((dd / "canonical.json").read_text(encoding="utf-8"))
-        res = infer_qwen_vl(model, processor, [Image.open(dd / row["pages"][0]).convert("RGB")], max_pixels=max_pixels, max_new_tokens=768)
+        res = infer_qwen_vl(model, processor, [Image.open(dd / row["pages"][0]).convert("RGB")], max_pixels=max_pixels, max_new_tokens=2048)
         schema_hits += int(res["schema_valid"])
         preds.append({"gold": gold_view_from_canonical(canon), "pred": res["parsed"]})
     metrics = evaluate_predictions(preds)
@@ -95,7 +95,7 @@ def main() -> None:
     deadline_sec = int(os.environ.get("TRAIN_DEADLINE_SECONDS", "12600"))
 
     bench_reports = sorted(Path("/kaggle/input").rglob("model_benchmark_report.json"))
-    winner_key = "qwen3_vl_2b"
+    winner_key = os.environ.get("WINNER_MODEL_KEY", "qwen3_vl_4b")
     if bench_reports:
         bdata = json.loads(bench_reports[0].read_text(encoding="utf-8"))
         if bdata.get("winner"):

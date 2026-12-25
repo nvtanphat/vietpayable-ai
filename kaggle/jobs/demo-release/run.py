@@ -21,7 +21,7 @@ WORK_DATA = Path("/tmp/vp_prof_data")
 
 
 def _bootstrap() -> Path:
-    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "reportlab", "openpyxl"]
+    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     if WORK_SRC.exists():
         shutil.rmtree(WORK_SRC)

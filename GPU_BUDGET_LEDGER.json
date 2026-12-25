@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 1.6854,
+  "total_gpu_hours_used": 2.8549,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -62,6 +62,20 @@
       "gpu_hours": 1.163,
       "status": "COMPLETE_PASS_REPORTLAB_V1",
       "recorded_at": "2026-12-25T03:56:24.394719+00:00"
+    },
+    {
+      "job": "bench-qwen-2b",
+      "kernel_id": "jyang10/vietpayable-bench-qwen-2b-t4",
+      "gpu_hours": 0.5208,
+      "status": "COMPLETE_PASS_HTML_V5_40DEV",
+      "recorded_at": "2026-12-25T05:22:43.730858+00:00"
+    },
+    {
+      "job": "bench-qwen-4b",
+      "kernel_id": "jyang10/vietpayable-bench-qwen-4b-t4",
+      "gpu_hours": 0.6487,
+      "status": "COMPLETE_PASS_HTML_V5_40DEV",
+      "recorded_at": "2026-12-25T05:22:43.890037+00:00"
     }
   ]
 }

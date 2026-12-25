@@ -52,7 +52,7 @@ def main() -> None:
     pkgs = [
         "pydantic", "pydantic-settings", "PyYAML", "defusedxml", "openpyxl",
         "fastapi", "httpx", "psycopg[binary]", "python-multipart",
-        "reportlab", "pypdf", "pypdfium2", "pdfplumber", "pytest", "ruff", "mypy", "types-PyYAML",
+        "pypdf", "pypdfium2", "pdfplumber", "pytest", "ruff", "mypy", "types-PyYAML",
     ]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     root = _unpack_source()

@@ -128,7 +128,7 @@ def eval_qwen_cohort(
             views.extend(v.image for v in build_layout_views(im, enable_crops=crops, max_pixels=max_pixels))
         # Enforce aggregate visual pixel budget across multi-page/crop views.
         per_cap = max(180_000, max_pixels // max(1, len(views)))
-        out = infer_qwen_vl(model, processor, views, max_pixels=per_cap, max_new_tokens=1024)
+        out = infer_qwen_vl(model, processor, views, max_pixels=per_cap, max_new_tokens=2048)
         lats.append(out["latency_ms"])
         in_toks.append(out["input_tokens"])
         out_toks.append(out["output_tokens"])

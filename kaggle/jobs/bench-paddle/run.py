@@ -117,7 +117,7 @@ def main() -> None:
     from document_ai.eval.benchmark_helpers import gold_view_from_canonical, locate_source_and_dataset, select_stratified_dev_cohort
 
     _, data_root = locate_source_and_dataset(WORK_SRC, WORK_DATA)
-    cohort_limit = int(os.environ.get("SCREEN_DEV_DOCS", "30"))
+    cohort_limit = int(os.environ.get("SCREEN_DEV_DOCS", "40"))
     cohort = select_stratified_dev_cohort(data_root, limit=cohort_limit)
     payload = [
         {
