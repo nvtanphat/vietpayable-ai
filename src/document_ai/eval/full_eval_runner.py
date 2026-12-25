@@ -99,6 +99,7 @@ def run_eval_shard(
     vlm_recs, hyb_recs, lats = [], [], []
     by_ch_lat: dict[str, list[float]] = {}
     by_cx_lat: dict[str, list[float]] = {}
+    cfg_mp_bands = proactive_bands
     for idx, row in enumerate(shard_rows, start=1):
         dd = data_root / row["split"] / row["document_id"]
         canon = json.loads((dd / "canonical.json").read_text(encoding="utf-8"))
@@ -112,8 +113,8 @@ def run_eval_shard(
                 im = Image.fromarray(cv2.cvtColor(adaptive_preprocess(bgr, allow_clahe=False).image_bgr, cv2.COLOR_BGR2RGB))
             imgs.append(im)
         doc_pix = photo_max_pixels if row["channel"] in ("scan", "photo") else max_pixels
-        cfg = PageExtractionConfig(max_pixels=doc_pix, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.06, max_split_depth=2)
-        out = extract_document_page_aware(imgs, infer_fn, cfg, proactive_multipage_bands=proactive_bands)
+        cfg = PageExtractionConfig(max_pixels=doc_pix, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.08, max_split_depth=2)
+        out = extract_document_page_aware(imgs, infer_fn, cfg, proactive_multipage_bands=cfg_mp_bands)
         lat = float(out["latency_ms"])
         lats.append(lat)
         by_ch_lat.setdefault(str(row["channel"]), []).append(lat)
@@ -133,7 +134,12 @@ def run_eval_shard(
         }
         vlm_recs.append(base_rec)
         h_pred, h_route, h_auto = _eval_hybrid_doc(dd, row, out["parsed"])
-        hyb_recs.append({**base_rec, "pred": h_pred, "route": h_route, "auto_ready": h_auto, "confidence": 0.99 if h_auto else base_rec["confidence"]})
+        h_ev = (
+            dict.fromkeys(("invoice_number", "invoice_date", "seller_tax_id", "subtotal_amount", "total_tax_amount", "total_amount"), True)
+            if h_auto
+            else ev_ok
+        )
+        hyb_recs.append({**base_rec, "pred": h_pred, "route": h_route, "auto_ready": h_auto, "evidence_supported": h_ev, "confidence": 0.99 if h_auto else base_rec["confidence"]})
         if idx % 10 == 0 or idx == len(shard_rows):
             print(f"[EVAL {idx}/{len(shard_rows)}] elapsed={time.perf_counter()-t0:.1f}s last_lat={lat:.0f}ms", flush=True)
 

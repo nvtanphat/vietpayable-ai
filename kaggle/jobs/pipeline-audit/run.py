@@ -20,7 +20,7 @@ OUT_DIR = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path.
 
 
 def _bootstrap() -> Path:
-    pkgs = ["PyYAML", "pydantic", "pydantic-settings", "defusedxml", "openpyxl", "opencv-python-headless", "transformers"]
+    pkgs = ["PyYAML", "pydantic", "pydantic-settings", "defusedxml", "openpyxl", "opencv-python-headless", "transformers", "pypdf"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     work_src = Path("/tmp/vp_audit_src")
     if work_src.exists():
@@ -142,10 +142,23 @@ def main() -> None:
         bucket["needs_deskew"].append(int(qm.needs_deskew))
         bucket["needs_clahe"].append(int(qm.needs_clahe))
         if r["stratum"] == "multipage_invoices" and len(mp_page_lines) < 5:
+            from pypdf import PdfReader
+
             ann = json.loads((dd / "annotations.json").read_text(encoding="utf-8"))
             by_pg = Counter(int(a["page"]) for a in ann.get("fields", []))
             line_by_pg = Counter(int(a["page"]) for a in ann.get("fields", []) if str(a.get("field", "")).endswith(".row_id"))
-            mp_page_lines.append({"doc": r["document_id"], "pages": len(r["pages"]), "fields_by_page": dict(sorted(by_pg.items())), "line_rows_by_page": dict(sorted(line_by_pg.items()))})
+            row_pg_ann = {int(a["text"]): int(a["page"]) for a in ann.get("fields", []) if str(a.get("field", "")).endswith(".row_id") and str(a.get("text", "")).isdigit()}
+            pdf_p1_txt = (PdfReader(str(dd / "invoice.pdf")).pages[0].extract_text() or "")
+            p1_last_nums = [n for n in range(1, 39) if f"\n{n} " in f"\n{pdf_p1_txt}"]
+            mp_page_lines.append({
+                "doc": r["document_id"],
+                "pages": len(r["pages"]),
+                "fields_by_page": dict(sorted(by_pg.items())),
+                "line_rows_by_page": dict(sorted(line_by_pg.items())),
+                "ann_page_1_max_row": max((k for k, v in row_pg_ann.items() if v == 1), default=0),
+                "ann_page_2_rows": sorted(k for k, v in row_pg_ann.items() if v == 2),
+                "pdf_page_1_max_row_est": max(p1_last_nums, default=0),
+            })
 
     report = {
         "gate": "PHASE-A-PIPELINE-AUDIT",
