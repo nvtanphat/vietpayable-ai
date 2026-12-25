@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 os.environ.setdefault("HF_HOME", "/tmp/hf_home")
+os.environ.setdefault("PYTORCH_CUDA_ALLOC_CONF", "expandable_segments:True")
 Path(os.environ["HF_HOME"]).mkdir(parents=True, exist_ok=True)
 OUT_DIR = Path("/kaggle/working") if Path("/kaggle/working").is_dir() else Path.cwd()
 
@@ -97,10 +98,11 @@ def main() -> None:
     mcfg = load_yaml("configs/models.yaml")
     ql, budget = mcfg["qlora_defaults"], mcfg["training_budget"]
     repo_id = next(c["repo_id"] for c in mcfg["candidates"] if c["key"] == "qwen3_vl_4b")
-    max_pixels = int(os.environ.get("TRAIN_MAX_PIXELS", str(mcfg["compute_contract"]["max_pixels_initial"])))
-    max_seq = int(os.environ.get("TRAIN_MAX_SEQ_TOKENS", "4096"))
+    max_pixels = int(os.environ.get("TRAIN_MAX_PIXELS", "786432"))
+    max_seq = int(os.environ.get("TRAIN_MAX_SEQ_TOKENS", "3072"))
     max_mp_docs = int(os.environ.get("TRAIN_MAX_MP_DOCS", "82"))
     deadline_sec = int(os.environ.get("TRAIN_DEADLINE_SECONDS", "6000"))
+    bands_p1 = int(os.environ.get("TRAIN_MP_BANDS_P1", "3"))
     lr = float(os.environ.get("TRAIN_LR", "2e-5"))
     grad_accum = int(ql["gradient_accumulation_steps"])
     adapters = sorted(Path("/kaggle/input").rglob("adapter_config.json"))
@@ -127,6 +129,9 @@ def main() -> None:
             target_modules=list(ql["target_modules"]), bias="none", task_type="CAUSAL_LM",
         ))
         init_mode = "fresh_lora_fallback"
+    model.config.use_cache = False
+    if hasattr(model, "gradient_checkpointing_enable"):
+        model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     vision_audit = freeze_vision_tower(model)
     model.train()
     trainable = [p for p in model.parameters() if p.requires_grad]
@@ -157,7 +162,7 @@ def main() -> None:
             ex_list = [(im, EXTRACTION_PROMPT, gold_json_target(canon))]
             single_seen += 1
         else:
-            raw_exs = build_band_sft_examples(dd, row["pages"], canon, bands_for_page_1=2, overlap_ratio=0.08)
+            raw_exs = build_band_sft_examples(dd, row["pages"], canon, bands_for_page_1=bands_p1, overlap_ratio=0.06)
             ex_list = [(resize_to_max_pixels(im, max_pixels)[0], pr, tg) for im, pr, tg in raw_exs]
             mp_seen += 1
             mp_band_examples += len(ex_list)
@@ -176,11 +181,14 @@ def main() -> None:
                 raise RuntimeError(f"Non-finite loss at doc {doc_i}: {loss}")
             scaler.scale(loss).backward()
             lval = float(out.loss.detach().cpu())
+            del out, loss, batch, labels
+            if task["kind"] == "multipage_bands":
+                torch.cuda.empty_cache()
             losses.append(lval)
             examples_seen += 1
             if examples_seen % grad_accum == 0:
                 scaler.step(opt); scaler.update(); opt.zero_grad(); steps_done += 1
-            if examples_seen % 50 == 0:
+            if examples_seen % 50 == 0 or examples_seen == 10:
                 log_progress(examples_seen, len(schedule), lval, t0)
         docs_seen = doc_i
 
