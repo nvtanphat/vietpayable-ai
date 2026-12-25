@@ -25,12 +25,14 @@ api = [
 ]
 data = [
     "Pillow>=10.3",
-    "playwright>=1.45",
     "pypdf>=4.2",
     "pypdfium2>=4.30",
     "pdfplumber>=0.11",
     "numpy>=1.26",
     "opencv-python-headless>=4.9",
+]
+datagen = [
+    "playwright>=1.45",
 ]
 ai = [
     "torch>=2.3",
