@@ -47,7 +47,7 @@ def _build_xml(seed: dict[str, Any]) -> bytes:
     ).encode()
 
 
-def run_erpnext_e2e_checks(
+def verify_erpnext_draft_flow(
     seed: dict[str, Any],
     base_url: str,
     bench_dir: Path,

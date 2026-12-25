@@ -44,13 +44,6 @@ jobs:
     timeout_seconds: 900
     enable_gpu: false
     script: kaggle/jobs/data-preview/run.py
-  model-benchmark:
-    slug: vietpayable-model-benchmark
-    title: VietPayable Model Benchmark
-    accelerator: NvidiaTeslaT4
-    timeout_seconds: 7200
-    enable_gpu: true
-    script: kaggle/jobs/model-benchmark/run.py
   bench-oracles:
     slug: vietpayable-bench-oracles-cpu
     title: VietPayable Bench Oracles CPU
@@ -58,13 +51,6 @@ jobs:
     timeout_seconds: 1800
     enable_gpu: false
     script: kaggle/jobs/bench-oracles/run.py
-  bench-paddle:
-    slug: vietpayable-bench-paddle-t4
-    title: VietPayable Bench Paddle T4
-    accelerator: NvidiaTeslaT4
-    timeout_seconds: 3600
-    enable_gpu: true
-    script: kaggle/jobs/bench-paddle/run.py
   bench-ppocr-cpu:
     slug: vietpayable-bench-ppocr-cpu
     title: VietPayable Bench PPOCR CPU

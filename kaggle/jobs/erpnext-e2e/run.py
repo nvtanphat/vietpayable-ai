@@ -193,9 +193,9 @@ def main() -> None:
                     break
             except Exception:
                 time.sleep(1)
-        from integrations.erpnext_e2e_checks import run_erpnext_e2e_checks
+        from integrations.erpnext_verification import verify_erpnext_draft_flow
 
-        e2e, evidence = run_erpnext_e2e_checks(seed, f"http://{SITE}:{erp_port}", BENCH_DIR, SITE)
+        e2e, evidence = verify_erpnext_draft_flow(seed, f"http://{SITE}:{erp_port}", BENCH_DIR, SITE)
         report["e2e"], report["status"] = e2e, e2e["status"]
     finally:
         srv.terminate()
