@@ -75,3 +75,10 @@ def test_merge_flags_header_conflict_and_subtotal_mismatch() -> None:
     merged = merge_page_extractions([p1, p2])
     assert "CROSS_PAGE_CONFLICT:invoice_number" in merged["merge_flags"]
     assert "CROSS_PAGE_SUBTOTAL_MISMATCH" in merged["merge_flags"]
+
+
+def test_merge_flags_row_id_gap() -> None:
+    p1 = {"line_items": [{"row_id": "1", "sku": "A", "line_amount": "100"}]}
+    p2 = {"line_items": [{"row_id": "3", "sku": "C", "line_amount": "300"}]}
+    merged = merge_page_extractions([p1, p2])
+    assert "ROW_ID_GAP:2" in merged["merge_flags"]

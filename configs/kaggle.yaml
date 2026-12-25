@@ -163,3 +163,10 @@ jobs:
     timeout_seconds: 14400
     enable_gpu: true
     script: kaggle/jobs/full-eval-b/run.py
+  mp-verify:
+    slug: vietpayable-mp-verify-t4
+    title: VietPayable MP Verify T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 5400
+    enable_gpu: true
+    script: kaggle/jobs/mp-verify/run.py

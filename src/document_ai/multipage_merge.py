@@ -105,6 +105,13 @@ def merge_page_extractions(page_preds: list[dict[str, Any]]) -> dict[str, Any]:
     if dup_count:
         flags.append(f"DEDUPLICATED_BOUNDARY_ROWS:{dup_count}")
 
+    # Detect non-contiguous numeric row IDs so dropped boundary rows always route to review.
+    num_ids = sorted({int(str(r.get("row_id") or "").strip()) for r in items if str(r.get("row_id") or "").strip().isdigit()})
+    if num_ids:
+        missing_ids = [i for i in range(1, num_ids[-1] + 1) if i not in set(num_ids)]
+        if missing_ids:
+            flags.append(f"ROW_ID_GAP:{','.join(str(x) for x in missing_ids[:10])}")
+
     # Flag arithmetic mismatch against merged line sums without auto-correcting printed totals.
     line_sum = Decimal("0")
     all_lines_parsed = bool(items)
