@@ -50,7 +50,15 @@ def _render_input_pages(content: bytes, filename: str) -> list[Image.Image]:
             return [doc[i].render(scale=150.0 / 72.0).to_pil().convert("RGB") for i in range(len(doc))]
         finally:
             doc.close()
-    return [Image.open(BytesIO(content)).convert("RGB")]
+    import cv2
+    import numpy as np
+
+    from document_ai.preprocessing import adaptive_preprocess
+
+    im = Image.open(BytesIO(content)).convert("RGB")
+    bgr = cv2.cvtColor(np.array(im), cv2.COLOR_RGB2BGR)
+    # Match eval preprocessing: INTER_CUBIC deskew only, no CLAHE on clean white backgrounds.
+    return [Image.fromarray(cv2.cvtColor(adaptive_preprocess(bgr, allow_clahe=False).image_bgr, cv2.COLOR_BGR2RGB))]
 
 
 def _str_field(val: Any) -> ExtractedField:
@@ -116,8 +124,13 @@ def extract_with_configured_vlm(
     def infer_fn(imgs: list[Image.Image], mpix: int, mtok: int, prompt: str) -> dict[str, Any]:
         return infer_qwen_vl(model, processor, imgs, max_pixels=mpix, max_new_tokens=mtok, prompt=prompt)
 
-    cfg = PageExtractionConfig(max_pixels=max_pixels, single_pass_max_tokens=max_tok, segment_max_tokens=max(2560, max_tok), overlap_ratio=0.06)
-    out = extract_document_page_aware(pages, infer_fn, cfg, proactive_multipage_bands=3)
+    cfg = PageExtractionConfig(
+        max_pixels=1_572_864 if Path(filename).suffix.lower() in (".png", ".jpg", ".jpeg", ".webp") else max_pixels,
+        single_pass_max_tokens=max_tok,
+        segment_max_tokens=max(2560, max_tok),
+        overlap_ratio=0.08,
+    )
+    out = extract_document_page_aware(pages, infer_fn, cfg, proactive_multipage_bands=2)
     pred = out["parsed"]
 
     lines: list[LineItemRecord] = []

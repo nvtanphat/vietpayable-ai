@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 16.9159,
+  "total_gpu_hours_used": 17.5899,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -160,6 +160,13 @@
       "gpu_hours": 1.8856,
       "status": "COMPLETE_PASS_DEV_SHARD_1OF2_MP_EM_1_0_LF1_9298",
       "recorded_at": "2026-12-25T17:08:00+00:00"
+    },
+    {
+      "job": "mp-verify",
+      "kernel_id": "jyang10/vietpayable-mp-verify-t4",
+      "gpu_hours": 0.674,
+      "status": "COMPLETE_PASS_MP_LF1_9974_PHOTO_1_0",
+      "recorded_at": "2026-12-25T18:04:05+00:00"
     }
   ]
 }

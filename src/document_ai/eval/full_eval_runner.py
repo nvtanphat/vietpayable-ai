@@ -15,7 +15,7 @@ from document_ai.eval.sft_trainer import _doc_source_text
 from document_ai.page_pipeline import PageExtractionConfig, extract_document_page_aware
 from document_ai.pdf_extractor import extract_from_digital_pdf
 from document_ai.preprocessing import adaptive_preprocess
-from document_ai.vlm_adapter import infer_qwen_vl, load_qwen_vl
+from document_ai.vlm_adapter import EXTRACTION_PROMPT, infer_qwen_vl, load_qwen_vl
 from domain.config import load_yaml
 from domain.financial import verify_invoice_arithmetic
 
@@ -71,7 +71,7 @@ def run_eval_shard(
     adapter_dir: str | None,
     use_deskew: bool = True,
     max_pixels: int = 1_048_576,
-    proactive_bands: int = 3,
+    proactive_bands: int = 2,
     photo_max_pixels: int = 1_572_864,
 ) -> dict[str, Any]:
     """Run one deterministic shard of Phase E evaluation and write report + manifest."""
@@ -92,6 +92,7 @@ def run_eval_shard(
     _ = torch.empty(1, device="cuda:0")
     load_pix = max(max_pixels, photo_max_pixels)
     model, processor, load_meta = load_qwen_vl(repo_id, max_pixels=load_pix, adapter_path=adapter_dir, load_in_4bit=False, merge_adapter=True)
+    Path(f"/tmp/vp_eval_loaded_{split_name}_{shard_idx}of{shard_total}.flag").write_text("ok", encoding="utf-8")
 
     def infer_fn(imgs: list[Any], mpix: int, mtok: int, prompt: str) -> dict[str, Any]:
         return infer_qwen_vl(model, processor, imgs, max_pixels=mpix, max_new_tokens=mtok, prompt=prompt)
@@ -113,7 +114,14 @@ def run_eval_shard(
                 im = Image.fromarray(cv2.cvtColor(adaptive_preprocess(bgr, allow_clahe=False).image_bgr, cv2.COLOR_BGR2RGB))
             imgs.append(im)
         doc_pix = photo_max_pixels if row["channel"] in ("scan", "photo") else max_pixels
-        cfg = PageExtractionConfig(max_pixels=doc_pix, single_pass_max_tokens=2048, segment_max_tokens=2560, overlap_ratio=0.08, max_split_depth=2)
+        cfg = PageExtractionConfig(
+            max_pixels=doc_pix,
+            single_pass_max_tokens=2048,
+            segment_max_tokens=2560,
+            overlap_ratio=0.08,
+            max_split_depth=2,
+            segment_prompt=EXTRACTION_PROMPT,
+        )
         out = extract_document_page_aware(imgs, infer_fn, cfg, proactive_multipage_bands=cfg_mp_bands)
         lat = float(out["latency_ms"])
         lats.append(lat)
@@ -141,7 +149,7 @@ def run_eval_shard(
         )
         hyb_recs.append({**base_rec, "pred": h_pred, "route": h_route, "auto_ready": h_auto, "evidence_supported": h_ev, "confidence": 0.99 if h_auto else base_rec["confidence"]})
         if idx % 10 == 0 or idx == len(shard_rows):
-            print(f"[EVAL {idx}/{len(shard_rows)}] elapsed={time.perf_counter()-t0:.1f}s last_lat={lat:.0f}ms", flush=True)
+            print(f"[EVAL S{shard_idx} {idx}/{len(shard_rows)}] elapsed={time.perf_counter()-t0:.1f}s last_lat={lat:.0f}ms", flush=True)
 
     report = {
         "gate": f"PHASE-E-EVAL-{split_name.upper()}-{shard_idx}OF{shard_total}",
@@ -163,11 +171,11 @@ def run_eval_shard(
     recs_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in vlm_recs) + "\n", encoding="utf-8")
     hyb_p = out_dir / f"full_eval_{split_name}_{shard_idx}of{shard_total}_hybrid.jsonl"
     hyb_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in hyb_recs) + "\n", encoding="utf-8")
-    (out_dir / "manifest.sha256").write_text(
+    (out_dir / f"manifest_{split_name}_{shard_idx}of{shard_total}.sha256").write_text(
         f"{hashlib.sha256(out_p.read_bytes()).hexdigest()}  {out_p.name}\n"
         f"{hashlib.sha256(recs_p.read_bytes()).hexdigest()}  {recs_p.name}\n"
         f"{hashlib.sha256(hyb_p.read_bytes()).hexdigest()}  {hyb_p.name}\n",
         encoding="utf-8",
     )
-    print(f"DONE elapsed={report['elapsed_seconds']}s gpu_h={report['elapsed_gpu_hours']}", flush=True)
+    print(f"DONE S{shard_idx} elapsed={report['elapsed_seconds']}s gpu_h={report['elapsed_gpu_hours']}", flush=True)
     return report

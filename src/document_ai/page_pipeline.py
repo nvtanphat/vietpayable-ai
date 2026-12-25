@@ -32,7 +32,7 @@ class PageExtractionConfig:
     segment_max_tokens: int = 2560
     overlap_ratio: float = 0.08
     max_split_depth: int = 2
-    segment_prompt: str = SEGMENT_PROMPT
+    segment_prompt: str = EXTRACTION_PROMPT
 
 
 def crop_vertical_bands(
