@@ -170,7 +170,7 @@ def run_eval_shard(
     recs_p = out_dir / f"full_eval_{split_name}_{shard_idx}of{shard_total}_records.jsonl"
     recs_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in vlm_recs) + "\n", encoding="utf-8")
     hyb_p = out_dir / f"full_eval_{split_name}_{shard_idx}of{shard_total}_hybrid.jsonl"
-    hyb_p.write_text("\n".join(json.dumps(r, ensure_ascii=False) for r in hyb_recs) + "\n", encoding="utf-8")
+    hyb_p.write_text("\n".join(json.dumps(r, ensure_ascii=False, default=str) for r in hyb_recs) + "\n", encoding="utf-8")
     (out_dir / f"manifest_{split_name}_{shard_idx}of{shard_total}.sha256").write_text(
         f"{hashlib.sha256(out_p.read_bytes()).hexdigest()}  {out_p.name}\n"
         f"{hashlib.sha256(recs_p.read_bytes()).hexdigest()}  {recs_p.name}\n"
