@@ -121,6 +121,13 @@ jobs:
     timeout_seconds: 5400
     enable_gpu: false
     script: kaggle/jobs/erpnext-e2e/run.py
+  unified-e2e:
+    slug: vietpayable-unified-e2e-t4
+    title: VietPayable Unified E2E T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 7200
+    enable_gpu: true
+    script: kaggle/jobs/unified-e2e/run.py
   pipeline-audit:
     slug: vietpayable-pipeline-audit-cpu
     title: VietPayable Pipeline Audit CPU
