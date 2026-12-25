@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import math
+from collections import Counter
+from decimal import Decimal, InvalidOperation
 from typing import Any
 
 from domain.values import normalize_identifier, normalize_text_nfc
@@ -15,6 +17,7 @@ CRITICAL_FIELDS = (
     "total_tax_amount",
     "total_amount",
 )
+_NUMERIC_FIELDS = {"subtotal_amount", "total_tax_amount", "total_amount"}
 
 
 def edit_distance(a: str, b: str) -> int:
@@ -42,25 +45,46 @@ def compute_cer(pred: str, gold: str) -> float:
     return edit_distance(p, g) / float(len(g))
 
 
+def _norm_num(value: Any) -> str:
+    raw = normalize_text_nfc(str(value)) if value is not None else ""
+    if not raw:
+        return ""
+    try:
+        d = Decimal(raw.replace(",", ""))
+        return format(d.normalize(), "f") if d != 0 else "0"
+    except InvalidOperation:
+        return raw
+
+
 def _norm_field(value: Any, field_name: str) -> str:
     if value is None:
         return ""
     s = normalize_text_nfc(str(value))
+    if field_name in _NUMERIC_FIELDS:
+        return _norm_num(s)
     if field_name in ("invoice_number", "seller_tax_id", "buyer_tax_id", "po_reference", "sku"):
         return normalize_identifier(s)
     return s
 
 
+def _row_multiset(rows: list[dict[str, Any]]) -> Counter[tuple[str, str, str]]:
+    return Counter(
+        (str(r.get("sku", "")).strip().upper(), _norm_num(r.get("quantity")), _norm_num(r.get("line_amount")))
+        for r in rows
+    )
+
+
 def evaluate_predictions(
     records: list[dict[str, Any]],
 ) -> dict[str, Any]:
-    """Compute critical EM (macro/micro), field F1, line-item F1, and evidence metrics."""
+    """Compute critical EM (macro/micro), field F1, multiset line-item F1, and evidence metrics."""
     per_field_hits: dict[str, int] = {f: 0 for f in CRITICAL_FIELDS}
     per_field_tot: dict[str, int] = {f: 0 for f in CRITICAL_FIELDS}
     tp_field = fp_field = fn_field = 0
     tp_row = fp_row = fn_row = 0
     doc_all_critical_hits = 0
     unsupported_critical = 0
+    ev_checked = ev_hits = 0
 
     for rec in records:
         gold = rec["gold"]
@@ -80,23 +104,21 @@ def evaluate_predictions(
                     fp_field += 1
                 if g_val:
                     fn_field += 1
+            if f in ev_ok:
+                ev_checked += 1
+                if ev_ok[f]:
+                    ev_hits += 1
             if p_val and ev_ok.get(f) is False:
                 unsupported_critical += 1
         if all_ok:
             doc_all_critical_hits += 1
 
-        gold_rows = {
-            (str(r.get("sku", "")).upper(), str(r.get("quantity", "")), str(r.get("line_amount", "")))
-            for r in gold.get("line_items", [])
-        }
-        pred_rows = {
-            (str(r.get("sku", "")).upper(), str(r.get("quantity", "")), str(r.get("line_amount", "")))
-            for r in pred.get("line_items", [])
-        }
-        matched = len(gold_rows & pred_rows)
+        gold_rows = _row_multiset(list(gold.get("line_items", [])))
+        pred_rows = _row_multiset(list(pred.get("line_items", [])))
+        matched = sum((gold_rows & pred_rows).values())
         tp_row += matched
-        fp_row += len(pred_rows - gold_rows)
-        fn_row += len(gold_rows - pred_rows)
+        fp_row += sum((pred_rows - gold_rows).values())
+        fn_row += sum((gold_rows - pred_rows).values())
 
     n = max(1, len(records))
     macro_em = sum(per_field_hits[f] / max(1, per_field_tot[f]) for f in CRITICAL_FIELDS) / len(CRITICAL_FIELDS)
@@ -110,6 +132,7 @@ def evaluate_predictions(
         "all_critical_fields_doc_em": round(doc_all_critical_hits / n, 4),
         "field_f1": round(field_f1, 4),
         "line_item_f1": round(row_f1, 4),
+        "evidence_match_rate": round(ev_hits / ev_checked, 4) if ev_checked else None,
         "unsupported_critical_count": unsupported_critical,
         "per_field_em": {f: round(per_field_hits[f] / max(1, per_field_tot[f]), 4) for f in CRITICAL_FIELDS},
     }

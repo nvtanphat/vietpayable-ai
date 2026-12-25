@@ -2,7 +2,9 @@
   "schema_version": 1,
   "status": "not_locked",
   "source_commit": null,
-  "dataset_manifest_sha256": "9bb7a1e5e090ab4f0bb53149f2abd9d167645e3b373c4410457394de275581ff",
+  "dataset_manifest_sha256": "c428568dbd0f358c27c47ef3243a1931ee021da82680ca3e289287ceb8e4b84e",
+  "dataset_archive_sha256": "21f18686e9971071493295f98224a95b346bcf341a38b0312bbbeb36b7d3948a",
+  "dataset_pages": 2651,
   "selected_model": null,
   "adapter_sha256": null,
   "processor_revision": null,
@@ -24,7 +26,7 @@
     "G6": "PENDING",
     "G7a": "IN_PROGRESS",
     "G7b": "DEFERRED",
-    "G8": "PENDING",
+    "G8": "IN_PROGRESS",
     "G9": "BLOCKED"
   }
 }

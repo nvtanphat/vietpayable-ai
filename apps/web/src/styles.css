@@ -49,7 +49,7 @@ button, input, select { font: inherit; }
 .btn-primary:hover { background: var(--accent-hover); }
 .btn-approve { background: var(--ok); border-color: var(--ok); color: #fff; }
 .btn-danger { color: var(--err); border-color: #fecaca; background: var(--err-bg); }
-.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn:disabled { background: #e2e8f0; border-color: #cbd5e1; color: #64748b; opacity: 1; cursor: not-allowed; }
 
 .panel { background: var(--surface); border: 1px solid var(--rule); border-radius: 4px; }
 .ledger-table { width: 100%; border-collapse: collapse; }

@@ -130,6 +130,7 @@ def _run_playwright_flow(base_url: str, username: str, password: str, xml_file: 
         checks["inbox_rows_text"] = page.locator("tbody tr").count()
         page.locator("button:has-text('Review')").first.click()
         page.wait_for_selector("text=Review Workspace:", timeout=15000)
+        time.sleep(1.5)
         page.screenshot(path=str(DEMO_DIR / "03_review_workspace.png"))
         page.fill("#fld-reason", "Verified invoice number during Playwright E2E")
         page.click("button:has-text('Save corrections')")
@@ -189,7 +190,7 @@ def main() -> None:
         conn.commit()
 
     # Run real PostgreSQL concurrency/outbox/dead-letter integration suite first.
-    pg_test_res = _run([sys.executable, "-m", "pytest", "-v", "tests/test_pg_concurrency.py"], cwd=src_root, env=env, timeout=120)
+    pg_test_res = _run([sys.executable, "-m", "pytest", "-v", "tests/integration/test_pg_concurrency.py"], cwd=src_root, env=env, timeout=120)
 
     api_proc = subprocess.Popen(
         [sys.executable, "-m", "uvicorn", "apps.api.app:app", "--host", "127.0.0.1", "--port", str(api_port)],

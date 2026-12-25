@@ -23,22 +23,30 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
     "invoice_number": re.compile(r"Số:\s*([A-Za-z0-9-]+)"),
     "invoice_series": re.compile(r"Ký hiệu:\s*([A-Za-z0-9-]+)"),
     "invoice_date": re.compile(r"Ngày:\s*(\d{4}-\d{2}-\d{2})"),
-    "po_reference": re.compile(r"PO:\s*([A-Za-z0-9-]+)"),
-    "seller_name": re.compile(r"Đơn vị bán:\s*(.+?)\s*MST bán:"),
-    "seller_tax_id": re.compile(r"MST bán:\s*([0-9-]+)"),
-    "buyer_tax_id": re.compile(r"MST mua:\s*([0-9-]+)"),
-    "subtotal_amount": re.compile(r"Cộng tiền hàng:\s*([0-9.,]+)"),
-    "total_tax_amount": re.compile(r"Tiền thuế GTGT:\s*([0-9.,]+)"),
-    "total_amount": re.compile(r"Tổng thanh toán:\s*([0-9.,]+)"),
+    "po_reference": re.compile(r"(?:Số\s+)?PO:\s*([A-Za-z0-9-]+)"),
+    "seller_name": re.compile(r"Đơn vị bán(?:\s+hàng)?:\s*(.+?)\s*MST(?:\s+bán)?:"),
+    "seller_tax_id": re.compile(r"Đơn vị bán(?:\s+hàng)?:.+?MST(?:\s+bán)?:\s*([0-9-]+)"),
+    "buyer_tax_id": re.compile(r"(?:Đơn vị|Người)\s+mua(?:\s+hàng)?:.+?MST(?:\s+mua)?:\s*([0-9-]+)"),
+    "subtotal_amount": re.compile(r"Cộng tiền hàng(?:\s*\(chưa thuế\))?:\s*([0-9.,]+)"),
+    "total_tax_amount": re.compile(r"(?:Tổng\s+)?[Tt]iền thuế GTGT:\s*([0-9.,]+)"),
+    "total_amount": re.compile(r"Tổng(?:\s+cộng)?(?:\s+tiền)?\s+thanh toán:\s*([0-9.,]+)"),
 }
+_VI_INT_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
 
 
 def _safe_dec(raw: str | None) -> Decimal | None:
     if not raw:
         return None
-    for loc in ("en", "vi"):
+    is_pct = raw.strip().endswith("%")
+    cleaned = raw.strip().rstrip("%").strip()
+    if not cleaned:
+        return None
+    # Vietnamese VND thousand-dot grouping (e.g. "150.000", "14.580.000") must use vi locale first.
+    order = ("vi", "en") if ("," in cleaned or _VI_INT_RE.match(cleaned)) else ("en", "vi")
+    for loc in order:
         try:
-            return parse_decimal_locale(raw, locale=loc)
+            val = parse_decimal_locale(cleaned, locale=loc)
+            return val / Decimal("100") if is_pct else val
         except ValueError:
             continue
     return None

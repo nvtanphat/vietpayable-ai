@@ -62,9 +62,30 @@ jobs:
     slug: vietpayable-bench-paddle-t4
     title: VietPayable Bench Paddle T4
     accelerator: NvidiaTeslaT4
-    timeout_seconds: 2400
+    timeout_seconds: 3600
     enable_gpu: true
     script: kaggle/jobs/bench-paddle/run.py
+  bench-qwen-2b:
+    slug: vietpayable-bench-qwen-2b-t4
+    title: VietPayable Bench Qwen 2B T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 4800
+    enable_gpu: true
+    script: kaggle/jobs/bench-qwen-2b/run.py
+  bench-qwen-4b:
+    slug: vietpayable-bench-qwen-4b-t4
+    title: VietPayable Bench Qwen 4B T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 5400
+    enable_gpu: true
+    script: kaggle/jobs/bench-qwen-4b/run.py
+  bench-experiments:
+    slug: vietpayable-bench-experiments-t4
+    title: VietPayable Bench Experiments T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 5400
+    enable_gpu: true
+    script: kaggle/jobs/bench-experiments/run.py
   model-train:
     slug: vietpayable-model-train
     title: VietPayable Model Train

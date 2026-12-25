@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import os
+from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
@@ -19,15 +20,22 @@ def repo_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
-def load_yaml(relative_path: str) -> dict[str, Any]:
-    """Load a YAML configuration file under the repository root."""
-    path = repo_root() / relative_path
-    if not path.is_file():
-        raise FileNotFoundError(f"Missing required config file: {path}")
+@lru_cache(maxsize=16)
+def _load_yaml_cached(path_str: str, mtime_ns: int) -> dict[str, Any]:
+    _ = mtime_ns
+    path = Path(path_str)
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
         raise ValueError(f"Expected mapping in config file: {path}")
     return data
+
+
+def load_yaml(relative_path: str) -> dict[str, Any]:
+    """Load a YAML configuration file under the repository root (mtime-cached)."""
+    path = repo_root() / relative_path
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing required config file: {path}")
+    return _load_yaml_cached(str(path), path.stat().st_mtime_ns)
 
 
 def sha256_file(path: Path) -> str:

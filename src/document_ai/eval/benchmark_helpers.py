@@ -47,6 +47,30 @@ def load_split_rows(data_root: Path, split: str, subset: str | None = None) -> l
     return rows
 
 
+def select_stratified_dev_cohort(data_root: Path, limit: int = 40) -> list[dict[str, Any]]:
+    """Deterministically select a round-robin stratified cohort from dev_selection."""
+    pool = load_split_rows(data_root, "dev", subset="selection")
+    buckets: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for row in sorted(pool, key=lambda r: str(r["document_id"])):
+        key = (str(row.get("stratum", "")), str(row.get("channel", "")))
+        buckets.setdefault(key, []).append(row)
+    selected: list[dict[str, Any]] = []
+    keys = sorted(buckets.keys())
+    idx = 0
+    while len(selected) < limit and keys:
+        progressed = False
+        for k in keys:
+            if idx < len(buckets[k]):
+                selected.append(buckets[k][idx])
+                progressed = True
+                if len(selected) >= limit:
+                    break
+        if not progressed:
+            break
+        idx += 1
+    return selected
+
+
 def gold_view_from_canonical(canonical: dict[str, Any]) -> dict[str, Any]:
     """Project canonical invoice record into evaluation gold schema."""
     return {

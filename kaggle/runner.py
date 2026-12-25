@@ -135,34 +135,24 @@ def upload_dataset(folder: Path, slug: str, title: str, message: str, auth: Kagg
     return f"{auth.username}/{slug}"
 
 
-def push_job(job_name: str, extra_datasets: list[str], auth: KaggleAuth) -> dict[str, Any]:
+def push_job(job_name: str, extra_datasets: list[str], auth: KaggleAuth, kernel_sources: list[str] | None = None) -> dict[str, Any]:
     cfg = load_config()
-    job = cfg["jobs"][job_name]
-    defaults = cfg["defaults"]
-    if job.get("enable_gpu"):
-        ledger = json.loads(LEDGER_PATH.read_text(encoding="utf-8"))
-        if float(ledger["total_gpu_hours_used"]) >= float(cfg["budget"]["aggregate_gpu_hours_cap"]):
-            raise RuntimeError("Aggregate GPU-hours cap reached; refusing GPU submission")
+    job, defaults = cfg["jobs"][job_name], cfg["defaults"]
+    if job.get("enable_gpu") and float(json.loads(LEDGER_PATH.read_text(encoding="utf-8"))["total_gpu_hours_used"]) >= float(cfg["budget"]["aggregate_gpu_hours_cap"]):
+        raise RuntimeError("Aggregate GPU-hours cap reached; refusing GPU submission")
     build_dir = ROOT / defaults["build_dir"] / job_name
     if build_dir.exists():
         shutil.rmtree(build_dir)
     build_dir.mkdir(parents=True)
-    src_script = ROOT / job["script"]
-    shutil.copy2(src_script, build_dir / "run.py")
+    shutil.copy2(ROOT / job["script"], build_dir / "run.py")
     kernel_id = f"{auth.username}/{job['slug']}"
+    ks = [f"{auth.username}/{k}" if "/" not in k else k for k in (kernel_sources or [])]
     metadata = {
-        "id": kernel_id,
-        "title": job["title"],
-        "code_file": "run.py",
-        "language": "python",
-        "kernel_type": "script",
-        "is_private": bool(defaults["is_private"]),
-        "enable_gpu": bool(job["enable_gpu"]),
-        "enable_tpu": False,
+        "id": kernel_id, "title": job["title"], "code_file": "run.py", "language": "python", "kernel_type": "script",
+        "is_private": bool(defaults["is_private"]), "enable_gpu": bool(job["enable_gpu"]), "enable_tpu": False,
         "enable_internet": bool(defaults["enable_internet"]),
         "dataset_sources": [f"{auth.username}/{d}" if "/" not in d else d for d in extra_datasets],
-        "competition_sources": [],
-        "kernel_sources": [],
+        "competition_sources": [], "kernel_sources": ks,
     }
     (build_dir / "kernel-metadata.json").write_text(json.dumps(metadata, indent=2), encoding="utf-8")
     args = ["kernels", "push", "-p", str(build_dir), "-t", str(job["timeout_seconds"])]
@@ -201,6 +191,7 @@ def main() -> int:
     p_push = sub.add_parser("push")
     p_push.add_argument("job")
     p_push.add_argument("--dataset", action="append", default=[])
+    p_push.add_argument("--kernel-source", action="append", default=[])
     p_st = sub.add_parser("status")
     p_st.add_argument("job")
     p_logs = sub.add_parser("logs")
@@ -221,7 +212,7 @@ def main() -> int:
     elif args.cmd == "upload-dataset":
         print(upload_dataset(Path(args.dir), args.slug, args.title, args.message, auth))
     elif args.cmd == "push":
-        print(json.dumps(push_job(args.job, args.dataset, auth), indent=2))
+        print(json.dumps(push_job(args.job, args.dataset, auth, args.kernel_source), indent=2))
     elif args.cmd == "status":
         kid = f"{auth.username}/{cfg['jobs'][args.job]['slug']}"
         p = run_cli(["kernels", "status", kid], auth)
