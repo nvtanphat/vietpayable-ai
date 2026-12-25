@@ -22,7 +22,7 @@ class DocumentStorage:
         ext = Path(safe).suffix.lower()
         rel = Path(sha[:2]) / f"{sha}{ext}"
         target = (self.root / rel).resolve()
-        if not str(target).startswith(str(self.root)):
+        if not target.is_relative_to(self.root):
             raise ValueError("Unsafe storage path rejected")
         target.parent.mkdir(parents=True, exist_ok=True)
         if not target.exists():
@@ -31,7 +31,7 @@ class DocumentStorage:
 
     def get_bytes(self, relative_key: str) -> bytes:
         target = (self.root / relative_key).resolve()
-        if not str(target).startswith(str(self.root)):
+        if not target.is_relative_to(self.root):
             raise ValueError("Path traversal rejected")
         if not target.is_file():
             raise FileNotFoundError(f"Stored document missing: {relative_key}")

@@ -27,6 +27,9 @@ def test_storage_roundtrip_and_blocks_traversal(tmp_path: Path) -> None:
     assert store.get_bytes(rel) == b"invoice-bytes"
     with pytest.raises(ValueError):
         store.get_bytes("../../etc/passwd")
+    sibling = tmp_path.parent / f"{tmp_path.name}_sibling" / "secret.txt"
+    with pytest.raises(ValueError):
+        store.get_bytes(f"../{sibling.parent.name}/{sibling.name}")
 
 
 def test_password_hash_and_signed_token() -> None:
