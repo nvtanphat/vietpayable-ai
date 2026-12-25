@@ -6,7 +6,15 @@ from pathlib import Path
 import pytest
 from openpyxl import load_workbook
 
-from apps.api.auth import create_access_token, decode_access_token, hash_password, verify_password
+from fastapi import HTTPException
+
+from apps.api.auth import (
+    create_access_token,
+    decode_access_token,
+    hash_password,
+    require_approver,
+    verify_password,
+)
 from domain.config import RuntimeSettings
 from integrations.exporter import export_invoices_excel
 from integrations.storage import DocumentStorage
@@ -30,6 +38,13 @@ def test_password_hash_and_signed_token() -> None:
     payload = decode_access_token(token, settings)
     assert payload["sub"] == "reviewer1"
     assert payload["role"] == "reviewer"
+    with pytest.raises(HTTPException) as exc_sig:
+        decode_access_token(token[:-2] + ("aa" if token[-2:] != "aa" else "bb"), settings)
+    assert exc_sig.value.status_code == 401
+    with pytest.raises(HTTPException) as exc_role:
+        require_approver(payload)
+    assert exc_role.value.status_code == 403
+    assert require_approver({"sub": "approver1", "role": "approver"})["role"] == "approver"
 
 
 def test_excel_export_preserves_leading_zeros() -> None:
