@@ -1,0 +1,77 @@
+schema_version: 1
+seed: 20261225
+track: P
+max_derived_examples: 6000
+splits:
+  train_originals: 2000
+  dev_originals: 100
+  test_originals: 200
+  dev_selection_ratio: 0.7
+  dev_calibration_ratio: 0.3
+procurement:
+  suppliers: 100
+  skus: 2000
+  transactions: 1000
+  warehouses: 4
+train_primary_strata:
+  complex_tables: 500
+  multipage_invoices: 300
+  standard_electronic: 500
+  hard_cases_exceptions: 300
+  phone_photos: 200
+  low_quality_scans: 200
+layout_families:
+  total_count: 36
+  heldout_test_family_count: 6
+  families:
+    - {id: "LF01", header_style: "left_logo_right_meta", table_style: "boxed_grid", totals_style: "right_box"}
+    - {id: "LF02", header_style: "centered_banner", table_style: "horizontal_rules", totals_style: "full_width_band"}
+    - {id: "LF03", header_style: "split_seller_buyer", table_style: "zebra_stripes", totals_style: "stacked_right"}
+    - {id: "LF04", header_style: "boxed_form", table_style: "dense_boxed", totals_style: "split_words_numbers"}
+    - {id: "LF05", header_style: "minimal_top_bar", table_style: "borderless_aligned", totals_style: "underline_right"}
+    - {id: "LF06", header_style: "right_logo_left_title", table_style: "boxed_grid", totals_style: "summary_left_total_right"}
+    - {id: "LF07", header_style: "dual_column_header", table_style: "horizontal_rules", totals_style: "right_box"}
+    - {id: "LF08", header_style: "accent_stripe_left", table_style: "zebra_stripes", totals_style: "full_width_band"}
+    - {id: "LF09", header_style: "classic_red_border", table_style: "dense_boxed", totals_style: "split_words_numbers"}
+    - {id: "LF10", header_style: "compact_industrial", table_style: "boxed_grid", totals_style: "stacked_right"}
+    - {id: "LF11", header_style: "top_qr_block", table_style: "horizontal_rules", totals_style: "right_box"}
+    - {id: "LF12", header_style: "sidebar_meta", table_style: "borderless_aligned", totals_style: "underline_right"}
+    - {id: "LF13", header_style: "left_logo_right_meta", table_style: "zebra_stripes", totals_style: "split_words_numbers"}
+    - {id: "LF14", header_style: "centered_banner", table_style: "boxed_grid", totals_style: "summary_left_total_right"}
+    - {id: "LF15", header_style: "split_seller_buyer", table_style: "dense_boxed", totals_style: "right_box"}
+    - {id: "LF16", header_style: "boxed_form", table_style: "horizontal_rules", totals_style: "full_width_band"}
+    - {id: "LF17", header_style: "minimal_top_bar", table_style: "boxed_grid", totals_style: "stacked_right"}
+    - {id: "LF18", header_style: "right_logo_left_title", table_style: "zebra_stripes", totals_style: "underline_right"}
+    - {id: "LF19", header_style: "dual_column_header", table_style: "dense_boxed", totals_style: "split_words_numbers"}
+    - {id: "LF20", header_style: "accent_stripe_left", table_style: "borderless_aligned", totals_style: "right_box"}
+    - {id: "LF21", header_style: "classic_red_border", table_style: "horizontal_rules", totals_style: "summary_left_total_right"}
+    - {id: "LF22", header_style: "compact_industrial", table_style: "zebra_stripes", totals_style: "full_width_band"}
+    - {id: "LF23", header_style: "top_qr_block", table_style: "boxed_grid", totals_style: "stacked_right"}
+    - {id: "LF24", header_style: "sidebar_meta", table_style: "dense_boxed", totals_style: "split_words_numbers"}
+    - {id: "LF25", header_style: "left_logo_right_meta", table_style: "borderless_aligned", totals_style: "full_width_band"}
+    - {id: "LF26", header_style: "centered_banner", table_style: "zebra_stripes", totals_style: "right_box"}
+    - {id: "LF27", header_style: "split_seller_buyer", table_style: "horizontal_rules", totals_style: "underline_right"}
+    - {id: "LF28", header_style: "boxed_form", table_style: "boxed_grid", totals_style: "summary_left_total_right"}
+    - {id: "LF29", header_style: "minimal_top_bar", table_style: "dense_boxed", totals_style: "split_words_numbers"}
+    - {id: "LF30", header_style: "right_logo_left_title", table_style: "borderless_aligned", totals_style: "stacked_right"}
+    - {id: "LF31", header_style: "dual_column_header", table_style: "boxed_grid", totals_style: "full_width_band"}
+    - {id: "LF32", header_style: "accent_stripe_left", table_style: "horizontal_rules", totals_style: "split_words_numbers"}
+    - {id: "LF33", header_style: "classic_red_border", table_style: "zebra_stripes", totals_style: "right_box"}
+    - {id: "LF34", header_style: "compact_industrial", table_style: "horizontal_rules", totals_style: "underline_right"}
+    - {id: "LF35", header_style: "top_qr_block", table_style: "dense_boxed", totals_style: "summary_left_total_right"}
+    - {id: "LF36", header_style: "sidebar_meta", table_style: "zebra_stripes", totals_style: "stacked_right"}
+rendering:
+  page_width_pt: 595.28
+  page_height_pt: 841.89
+  digital_dpi: 150
+  scan_dpi: 150
+  photo_dpi: 150
+  jpeg_quality_scan_range: [55, 82]
+  jpeg_quality_photo_range: [42, 72]
+  max_skew_deg_scan: 3.5
+  max_skew_deg_photo: 7.5
+  xml_version_label: "2.1.1"
+  xml_namespace: "urn:vietpayable:synthetic-einvoice:2.1.1"
+  synthetic_watermark: "SYNTHETIC TEST DATA - NOT A LEGAL INVOICE"
+  default_currency: "VND"
+  manual_review_sample_size: 200

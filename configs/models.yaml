@@ -1,0 +1,86 @@
+schema_version: 1
+compute_contract:
+  target_accelerator: "NvidiaTeslaT4"
+  expected_compute_capability: [7, 5]
+  mixed_precision: "fp16"
+  disallow_bf16: true
+  disallow_mandatory_flash_attn2: true
+  attention_backend: "sdpa"
+  hf_home: "/tmp/hf_home"
+  max_pixels_initial: 1048576
+  max_total_visual_tokens_per_sample: 2048
+  max_new_tokens: 2048
+  aggregate_gpu_hours_cap: 24.0
+candidates:
+  - key: "paddle_modular"
+    name: "PP-OCRv5 + PP-StructureV3"
+    architecture_type: "modular"
+    repo_id: "PaddlePaddle/PaddleOCR"
+    license_check: "pending_verification"
+    vietnamese_support: "verify_runtime"
+    trainable: true
+    train_strategy: "component_specific"
+  - key: "paddleocr_vl"
+    name: "PaddleOCR-VL-1.8"
+    architecture_type: "specialized_vlm"
+    repo_id: "PaddlePaddle/PaddleOCR-VL-1.8"
+    license_check: "verify_hf_card"
+    vietnamese_support: "verify_runtime"
+    trainable: true
+    train_strategy: "verify_trainer"
+  - key: "qwen3_vl_2b"
+    name: "Qwen3-VL-2B-Instruct"
+    architecture_type: "vlm"
+    repo_id: "Qwen/Qwen3-VL-2B-Instruct"
+    license_check: "pending_verification"
+    vietnamese_support: "verify_runtime"
+    trainable: true
+    train_strategy: "qlora_nf4_fp16"
+  - key: "qwen3_vl_4b"
+    name: "Qwen3-VL-4B-Instruct"
+    architecture_type: "vlm"
+    repo_id: "Qwen/Qwen3-VL-4B-Instruct"
+    license_check: "pending_verification"
+    vietnamese_support: "verify_runtime"
+    trainable: true
+    train_strategy: "qlora_nf4_fp16"
+qlora_defaults:
+  load_in_4bit: true
+  bnb_4bit_quant_type: "nf4"
+  bnb_4bit_use_double_quant: true
+  bnb_4bit_compute_dtype: "float16"
+  lora_r: 16
+  lora_alpha: 32
+  lora_dropout: 0.05
+  learning_rate: 5.0e-5
+  per_device_train_batch_size: 1
+  gradient_accumulation_steps: 8
+  epochs: 1
+  warmup_ratio: 0.05
+  lr_scheduler_type: "cosine"
+  gradient_checkpointing: true
+  freeze_vision_encoder: true
+  optimizer: "adamw_torch_fused"
+  target_modules: ["q_proj", "k_proj", "v_proj", "o_proj", "gate_proj", "up_proj", "down_proj"]
+training_budget:
+  smoke_originals: 32
+  pilot_originals: 500
+  main_max_originals: 2000
+  screening_dev_docs: 40
+  oracle_diagnostic_cases: 30
+  seed: 20261225
+promotion_thresholds:
+  min_e1_e2_f1_gain_pp: 1.0
+  min_e1_e2_latency_gain_pct: 10.0
+  max_quant_critical_em_drop_pp: 0.5
+  max_quant_line_item_f1_drop_pp: 1.0
+  allow_new_critical_safety_failure: false
+preprocessing:
+  clahe_clip_limit: 2.0
+  clahe_tile_grid: [8, 8]
+  blur_laplacian_threshold: 80.0
+  contrast_std_threshold: 38.0
+  deskew_min_angle_deg: 0.4
+  deskew_max_angle_deg: 12.0
+  max_retry_count: 1
+  crop_padding_ratio: 0.03

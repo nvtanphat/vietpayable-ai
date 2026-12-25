@@ -1,0 +1,30 @@
+{
+  "schema_version": 1,
+  "status": "not_locked",
+  "source_commit": null,
+  "dataset_manifest_sha256": "9bb7a1e5e090ab4f0bb53149f2abd9d167645e3b373c4410457394de275581ff",
+  "selected_model": null,
+  "adapter_sha256": null,
+  "processor_revision": null,
+  "tokenizer_revision": null,
+  "prompt_sha256": null,
+  "preprocessing_config_sha256": null,
+  "calibration_policy_sha256": null,
+  "tax_rules_sha256": null,
+  "matching_policy_sha256": null,
+  "dependency_lock_sha256": null,
+  "evaluation_report_sha256": null,
+  "gates": {
+    "G0": "PASS",
+    "G1": "PASS",
+    "G2": "IN_PROGRESS",
+    "G3": "PENDING",
+    "G4": "PENDING",
+    "G5": "PASS",
+    "G6": "PENDING",
+    "G7a": "IN_PROGRESS",
+    "G7b": "DEFERRED",
+    "G8": "PENDING",
+    "G9": "BLOCKED"
+  }
+}

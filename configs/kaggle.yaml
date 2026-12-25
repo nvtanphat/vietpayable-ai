@@ -1,0 +1,102 @@
+schema_version: 1
+budget:
+  aggregate_gpu_hours_cap: 24.0
+  warn_gpu_hours: 18.0
+  weekly_single_account_cap: 30.0
+defaults:
+  hf_home: /tmp/hf_home
+  build_dir: artifacts/kaggle_build
+  outputs_dir: artifacts/kaggle_outputs
+  manifests_dir: artifacts/manifests
+  source_dataset_slug: vietpayable-source
+  data_dataset_slug: vietpayable-synthetic-data
+  checkpoint_dataset_slug: vietpayable-checkpoints
+  poll_interval_seconds: 20
+  max_poll_minutes: 90
+  enable_internet: true
+  is_private: true
+jobs:
+  infra-smoke-cpu:
+    slug: vietpayable-infra-smoke-cpu
+    title: VietPayable Infra Smoke CPU
+    accelerator: ""
+    timeout_seconds: 1800
+    enable_gpu: false
+    script: kaggle/jobs/infra-smoke-cpu/run.py
+  infra-smoke-t4:
+    slug: vietpayable-infra-smoke-t4
+    title: VietPayable Infra Smoke T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 1200
+    enable_gpu: true
+    script: kaggle/jobs/infra-smoke-t4/run.py
+  data-build:
+    slug: vietpayable-data-build
+    title: VietPayable Data Build
+    accelerator: ""
+    timeout_seconds: 3600
+    enable_gpu: false
+    script: kaggle/jobs/data-build/run.py
+  data-preview:
+    slug: vietpayable-data-preview-cpu
+    title: VietPayable Data Preview CPU
+    accelerator: ""
+    timeout_seconds: 900
+    enable_gpu: false
+    script: kaggle/jobs/data-preview/run.py
+  model-benchmark:
+    slug: vietpayable-model-benchmark
+    title: VietPayable Model Benchmark
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 7200
+    enable_gpu: true
+    script: kaggle/jobs/model-benchmark/run.py
+  bench-oracles:
+    slug: vietpayable-bench-oracles-cpu
+    title: VietPayable Bench Oracles CPU
+    accelerator: ""
+    timeout_seconds: 1800
+    enable_gpu: false
+    script: kaggle/jobs/bench-oracles/run.py
+  bench-paddle:
+    slug: vietpayable-bench-paddle-t4
+    title: VietPayable Bench Paddle T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 2400
+    enable_gpu: true
+    script: kaggle/jobs/bench-paddle/run.py
+  model-train:
+    slug: vietpayable-model-train
+    title: VietPayable Model Train
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 14400
+    enable_gpu: true
+    script: kaggle/jobs/model-train/run.py
+  business-test:
+    slug: vietpayable-business-test
+    title: VietPayable Business Test
+    accelerator: ""
+    timeout_seconds: 3600
+    enable_gpu: false
+    script: kaggle/jobs/business-test/run.py
+  fullstack-e2e:
+    slug: vietpayable-fullstack-e2e
+    title: VietPayable Fullstack E2E
+    accelerator: ""
+    timeout_seconds: 3600
+    enable_gpu: false
+    script: kaggle/jobs/fullstack-e2e/run.py
+  demo-release:
+    slug: vietpayable-demo-release
+    title: VietPayable Demo Release
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 3600
+    enable_gpu: true
+    script: kaggle/jobs/demo-release/run.py
+  erpnext-e2e:
+    slug: vietpayable-erpnext-e2e-cpu
+    title: VietPayable ERPNext E2E CPU
+    accelerator: ""
+    timeout_seconds: 5400
+    enable_gpu: false
+    script: kaggle/jobs/erpnext-e2e/run.py

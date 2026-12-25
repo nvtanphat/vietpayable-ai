@@ -1,0 +1,69 @@
+[build-system]
+requires = ["setuptools>=69.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "vietpayable-ai"
+version = "0.1.0"
+description = "Vietnamese Intelligent Accounts Payable Automation"
+requires-python = ">=3.11"
+dependencies = [
+    "pydantic>=2.7",
+    "pydantic-settings>=2.2",
+    "PyYAML>=6.0",
+    "defusedxml>=0.7.1",
+    "openpyxl>=3.1",
+]
+
+[project.optional-dependencies]
+api = [
+    "fastapi>=0.111",
+    "uvicorn[standard]>=0.30",
+    "psycopg[binary]>=3.1",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27",
+]
+data = [
+    "Pillow>=10.3",
+    "reportlab>=4.1",
+    "pypdf>=4.2",
+    "pypdfium2>=4.30",
+    "pdfplumber>=0.11",
+    "numpy>=1.26",
+    "opencv-python-headless>=4.9",
+]
+ai = [
+    "torch>=2.3",
+    "transformers>=4.49",
+    "peft>=0.12",
+    "bitsandbytes>=0.43",
+    "accelerate>=0.33",
+    "scikit-learn>=1.5",
+]
+dev = [
+    "pytest>=8.2",
+    "ruff>=0.5",
+    "mypy>=1.10",
+    "types-PyYAML>=6.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "."]
+
+[tool.ruff]
+line-length = 120
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
+ignore = ["B008", "E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = false
+warn_unused_ignores = true
+ignore_missing_imports = true

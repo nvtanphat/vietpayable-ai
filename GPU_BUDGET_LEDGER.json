@@ -1,0 +1,60 @@
+{
+  "schema_version": 1,
+  "aggregate_gpu_hours_cap": 24.0,
+  "warn_gpu_hours": 18.0,
+  "pinned_account_masked": "jy***10",
+  "pinned_account_source": "user_provided_rc_pitch_accounts_env",
+  "account_rotation_allowed": false,
+  "total_gpu_hours_used": 0.5224,
+  "jobs": [
+    {
+      "job": "infra-smoke-t4",
+      "kernel_id": "jyang10/vietpayable-infra-smoke-t4",
+      "gpu_hours": 0.01,
+      "status": "COMPLETE_BNB_MISSING",
+      "recorded_at": "2026-12-25T02:02:09.958498+00:00"
+    },
+    {
+      "job": "infra-smoke-t4",
+      "kernel_id": "jyang10/vietpayable-infra-smoke-t4",
+      "gpu_hours": 0.02,
+      "status": "ERROR_FP16_GRADSCALER_MASTER_WEIGHT",
+      "recorded_at": "2026-12-25T02:07:32.507347+00:00"
+    },
+    {
+      "job": "infra-smoke-t4",
+      "kernel_id": "jyang10/vietpayable-infra-smoke-t4",
+      "gpu_hours": 0.02,
+      "status": "COMPLETE_PASS",
+      "recorded_at": "2026-12-25T02:10:22.579901+00:00"
+    },
+    {
+      "job": "model-benchmark",
+      "kernel_id": "jyang10/vietpayable-model-benchmark",
+      "gpu_hours": 0.07,
+      "status": "ERROR_CUDA_RESET_BEFORE_INIT",
+      "recorded_at": "2026-12-25T02:40:33.838992+00:00"
+    },
+    {
+      "job": "bench-paddle",
+      "kernel_id": "jyang10/vietpayable-bench-paddle-t4",
+      "gpu_hours": 0.0365,
+      "status": "COMPLETE_PATH_BUG",
+      "recorded_at": "2026-12-25T03:00:07.215127+00:00"
+    },
+    {
+      "job": "bench-paddle",
+      "kernel_id": "jyang10/vietpayable-bench-paddle-t4",
+      "gpu_hours": 0.0887,
+      "status": "BLOCKED_ONEDNN_PIR_BUG",
+      "recorded_at": "2026-12-25T03:07:40.057235+00:00"
+    },
+    {
+      "job": "bench-paddle",
+      "kernel_id": "jyang10/vietpayable-bench-paddle-t4",
+      "gpu_hours": 0.2772,
+      "status": "COMPLETE_PASS",
+      "recorded_at": "2026-12-25T03:27:31.865338+00:00"
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+schema_version: 1
+legal_status: pending_official_verification
+notes: "User-specified legal references (ND 254/2026, TT 91/2026, QD 1233/QD-CT, VAT 8% through 2026-12-31, PDPL 91/2025/QH15) remain pending official text and qualified legal verification before production enablement."
+supported_xml_versions:
+  - version: "2.1.1"
+    xsd_sha256: null
+    status: pending_official_xsd
+    notes: "Synthetic schema used for fixture tests only; block unverified production XML versions."
+vat_rate_rules:
+  - rule_id: "vn_standard_vat_10"
+    rate: "0.10"
+    effective_from: "2009-01-01"
+    effective_to: null
+    categories: ["standard", "industrial_goods", "services", "excluded_from_relief"]
+    source_ref: "standard_vat_baseline"
+    verification_status: pending_legal_review
+  - rule_id: "vn_vat_relief_8_2026"
+    rate: "0.08"
+    effective_from: "2026-01-01"
+    effective_to: "2026-12-31"
+    categories: ["eligible_relief_goods", "eligible_relief_services"]
+    exclusions: ["telecommunications", "finance", "banking", "securities", "insurance", "real_estate", "metals", "mining", "excise_taxed_goods"]
+    source_ref: "user_specified_vat_8_relief_2026"
+    verification_status: pending_legal_review
+  - rule_id: "vn_vat_5"
+    rate: "0.05"
+    effective_from: "2009-01-01"
+    effective_to: null
+    categories: ["essential_reduced"]
+    source_ref: "reduced_vat_baseline"
+    verification_status: pending_legal_review
+  - rule_id: "vn_vat_0"
+    rate: "0.00"
+    effective_from: "2009-01-01"
+    effective_to: null
+    categories: ["export", "zero_rated"]
+    source_ref: "zero_vat_baseline"
+    verification_status: pending_legal_review
+rounding:
+  currency: "VND"
+  money_quantum: "1"
+  unit_price_quantum: "0.01"
+  quantity_quantum: "0.001"
+  mode: "ROUND_HALF_UP"
+boundary_test_dates:
+  - "2025-12-31"
+  - "2026-12-31"
+  - "2027-01-01"
