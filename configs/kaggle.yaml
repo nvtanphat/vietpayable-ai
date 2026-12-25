@@ -121,3 +121,17 @@ jobs:
     timeout_seconds: 5400
     enable_gpu: false
     script: kaggle/jobs/erpnext-e2e/run.py
+  pipeline-audit:
+    slug: vietpayable-pipeline-audit-cpu
+    title: VietPayable Pipeline Audit CPU
+    accelerator: ""
+    timeout_seconds: 1800
+    enable_gpu: false
+    script: kaggle/jobs/pipeline-audit/run.py
+  recovery-ablation:
+    slug: vietpayable-recovery-ablation-t4
+    title: VietPayable Recovery Ablation T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 5400
+    enable_gpu: true
+    script: kaggle/jobs/recovery-ablation/run.py

@@ -19,6 +19,7 @@ class ImageQualityMetrics:
     height: int
     needs_deskew: bool
     needs_clahe: bool
+    dynamic_range_p95_p5: float = 255.0
 
 
 @dataclass(frozen=True)
@@ -46,14 +47,16 @@ def _estimate_skew(gray: np.ndarray) -> float:
 
 
 def assess_image_quality(image_bgr: np.ndarray) -> ImageQualityMetrics:
-    """Measure blur, contrast, and skew routing signals from page pixels."""
+    """Measure blur, ink-to-background dynamic range, and skew routing signals."""
     cfg = load_yaml("configs/models.yaml")["preprocessing"]
     gray = cv2.cvtColor(image_bgr, cv2.COLOR_BGR2GRAY)
     blur = float(cv2.Laplacian(gray, cv2.CV_64F).var())
     contrast = float(gray.std())
+    dyn_range = float(np.percentile(gray, 95) - np.percentile(gray, 5))
     skew = _estimate_skew(gray)
     min_ang = float(cfg["deskew_min_angle_deg"])
     max_ang = float(cfg["deskew_max_angle_deg"])
+    # Sparse white-background invoices naturally have gray.std() ~30-36; gate CLAHE on dynamic range too.
     return ImageQualityMetrics(
         blur_laplacian=round(blur, 2),
         contrast_std=round(contrast, 2),
@@ -61,12 +64,13 @@ def assess_image_quality(image_bgr: np.ndarray) -> ImageQualityMetrics:
         width=int(image_bgr.shape[1]),
         height=int(image_bgr.shape[0]),
         needs_deskew=min_ang <= abs(skew) <= max_ang,
-        needs_clahe=contrast < float(cfg["contrast_std_threshold"]),
+        needs_clahe=dyn_range < 120.0 and contrast < float(cfg["contrast_std_threshold"]),
+        dynamic_range_p95_p5=round(dyn_range, 2),
     )
 
 
-def adaptive_preprocess(image_bgr: np.ndarray) -> PreprocessResult:
-    """Apply conservative deskew/CLAHE only when quality features justify it."""
+def adaptive_preprocess(image_bgr: np.ndarray, allow_clahe: bool = True) -> PreprocessResult:
+    """Apply conservative deskew and optional dynamic-range-gated CLAHE."""
     cfg = load_yaml("configs/models.yaml")["preprocessing"]
     quality = assess_image_quality(image_bgr)
     out = image_bgr
@@ -81,7 +85,7 @@ def adaptive_preprocess(image_bgr: np.ndarray) -> PreprocessResult:
         inv_mat = [[float(v) for v in row] for row in inv]
         ops.append("deskew")
 
-    if quality.needs_clahe:
+    if allow_clahe and quality.needs_clahe:
         lab = cv2.cvtColor(out, cv2.COLOR_BGR2LAB)
         l_ch, a_ch, b_ch = cv2.split(lab)
         tile = tuple(int(x) for x in cfg["clahe_tile_grid"])
