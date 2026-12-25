@@ -167,8 +167,8 @@ def get_invoice_page_image(
     data = DocumentStorage(settings.storage_root).get_bytes(str(row["storage_key"]))
     ext = Path(str(row["filename"])).suffix.lower()
     if ext in (".png", ".jpg", ".jpeg", ".webp"):
-        media = ".png" if ext == ".png" else ext
-        return Response(content=data, media_type=f"image/{media.lstrip('.')}")
+        media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[ext]
+        return Response(content=data, media_type=media)
     if ext == ".pdf":
         import pypdfium2 as pdfium
 
@@ -190,9 +190,11 @@ def retry_invoice(
 ) -> dict[str, Any]:
     sec = load_yaml("configs/matching_policy.yaml")["security"]
     with get_conn(settings) as conn:
-        row = conn.execute("SELECT id, status FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
+        row = conn.execute("SELECT id, status FROM invoices WHERE id = %s FOR UPDATE", (invoice_id,)).fetchone()
         if not row:
             raise HTTPException(status_code=404, detail="Invoice not found")
+        if str(row["status"]) == "draft_created":
+            raise HTTPException(status_code=409, detail="Cannot retry after ERPNext draft is created")
         job_id = enqueue_job(conn, invoice_id, "extract", int(sec["max_job_retries"]))
         conn.execute("UPDATE invoices SET status = 'queued', version = version + 1, updated_at = NOW() WHERE id = %s", (invoice_id,))
         conn.execute(

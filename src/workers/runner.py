@@ -126,8 +126,9 @@ def process_one_job(settings: RuntimeSettings, worker_id: str) -> bool:
             conn.commit()
         except Exception as exc:
             conn.rollback()
-            fail_job(conn, job, f"{type(exc).__name__}: {exc}")
-            conn.execute("UPDATE invoices SET status = 'failed', updated_at = NOW() WHERE id = %s", (inv_id,))
+            next_job_status = fail_job(conn, job, f"{type(exc).__name__}: {exc}")
+            inv_status = "failed" if next_job_status == "dead_letter" else "queued"
+            conn.execute("UPDATE invoices SET status = %s, updated_at = NOW() WHERE id = %s", (inv_status, inv_id))
             conn.commit()
         return True
 
