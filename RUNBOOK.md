@@ -24,7 +24,7 @@ python kaggle/runner.py logs <job>
 python kaggle/runner.py output <job>
 ```
 
-Available jobs in `configs/kaggle.yaml`: `infra-smoke-cpu`, `infra-smoke-t4`, `data-build`, `data-preview`, `bench-oracles`, `bench-paddle`, `bench-qwen-2b`, `bench-qwen-4b`, `bench-experiments`, `model-train`, `business-test`, `fullstack-e2e`, `erpnext-e2e`, `demo-release`.
+Available jobs in `configs/kaggle.yaml`: `infra-smoke-cpu`, `infra-smoke-t4`, `data-build`, `data-preview`, `bench-oracles`, `bench-paddle`, `bench-ppocr-cpu`, `bench-paddle-vl`, `bench-qwen-2b`, `bench-qwen-4b`, `bench-experiments`, `model-train`, `business-test`, `fullstack-e2e`, `erpnext-e2e`, `demo-release`.
 
 ## 3. Database Migration, Backup & Restore
 

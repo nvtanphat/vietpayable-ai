@@ -52,13 +52,25 @@ function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }
 
+async function readErrorMessage(resp: Response, fallback = "Yêu cầu thất bại"): Promise<string> {
+  const raw = await resp.text();
+  if (!raw) return fallback;
+  try {
+    const parsed = JSON.parse(raw) as { detail?: unknown };
+    if (typeof parsed.detail === "string") return parsed.detail;
+  } catch {
+    // Non-JSON error body; display verbatim text.
+  }
+  return raw;
+}
+
 export async function loginUser(username: string, password: string): Promise<AuthSession> {
   const resp = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  if (!resp.ok) throw new Error((await resp.text()) || "Đăng nhập thất bại");
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Đăng nhập thất bại"));
   return resp.json();
 }
 
@@ -76,7 +88,7 @@ export async function uploadInvoiceFile(token: string, file: File): Promise<{ id
     headers: authHeaders(token),
     body,
   });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
   return resp.json();
 }
 
@@ -88,7 +100,7 @@ export async function fetchInvoiceDetail(token: string, id: number): Promise<Inv
 
 export async function retryInvoice(token: string, id: number): Promise<void> {
   const resp = await fetch(`/api/invoices/${id}/retry`, { method: "POST", headers: authHeaders(token) });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
 }
 
 export async function saveCorrections(
@@ -103,7 +115,7 @@ export async function saveCorrections(
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ expected_version: expectedVersion, reason, updates }),
   });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
 }
 
 export async function approveInvoice(token: string, id: number, expectedVersion: number): Promise<void> {
@@ -112,7 +124,7 @@ export async function approveInvoice(token: string, id: number, expectedVersion:
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
     body: JSON.stringify({ expected_version: expectedVersion, reason: "Approved in Review Workspace" }),
   });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
 }
 
 export async function createErpDraft(token: string, id: number): Promise<{ erp_draft_id: string }> {
@@ -120,13 +132,13 @@ export async function createErpDraft(token: string, id: number): Promise<{ erp_d
     method: "POST",
     headers: authHeaders(token),
   });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
   return resp.json();
 }
 
 export async function downloadExport(token: string, id: number, fmt: "json" | "xlsx", docId: string): Promise<void> {
   const resp = await fetch(`/api/invoices/${id}/export?fmt=${fmt}`, { headers: authHeaders(token) });
-  if (!resp.ok) throw new Error(await resp.text());
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
   const blob = await resp.blob();
   const url = URL.createObjectURL(blob);
   const a = document.createElement("a");

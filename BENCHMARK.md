@@ -13,7 +13,7 @@ Artifact: `artifacts/test_reports/oracles_cpu_report.json` (`SHA256_OK=True`, `3
 
 ## Model Eligibility & Screening — Fair HTML v5 Stratified Cohort (`40` dev docs)
 
-Exact same `evaluated_doc_ids` across candidates. `Qwen3-VL-2B` & `4B` artifacts verified via SHA-256 (`max_new_tokens=1024`). `bench-paddle` v4 (pinned `ocr_version='PP-OCRv5'` + `PaddleOCR-VL-1.8`) currently running.
+Exact same `evaluated_doc_ids` across `Qwen3-VL-2B`, `Qwen3-VL-4B`, and `PP-OCRv5` (`40` dev docs; `PaddleOCR-VL-1.8` ran on `10` dev docs at `max_new_tokens=512` due to `~9.3 min/page` latency). All four artifacts verified via SHA-256.
 
 | Candidate | Revision SHA | License | Trainable on T4 | Critical EM | Field F1 | Line-Item F1 | EvMatch | Schema Valid | P50 / P95 Latency | Peak VRAM | Status |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|

@@ -4,9 +4,8 @@ from io import BytesIO
 from pathlib import Path
 
 import pytest
-from openpyxl import load_workbook
-
 from fastapi import HTTPException
+from openpyxl import load_workbook
 
 from apps.api.auth import (
     create_access_token,
