@@ -22,13 +22,16 @@ def _verify_api_security_and_idempotency(
         ah = {"Authorization": f"Bearer {app_tok}"}
         rh = {"Authorization": f"Bearer {rev_tok}"}
 
+        inv_pre = hc.get(f"/api/invoices/{xml_invoice_id}", headers=ah).json()["invoice"]
+        cur_ver = int(inv_pre["version"])
         r401 = hc.get("/api/invoices").status_code
-        r403 = hc.post(f"/api/invoices/{xml_invoice_id}/approve", headers=rh, json={"expected_version": 1}).status_code
-        r409_edit = hc.patch(
+        r403 = hc.post(f"/api/invoices/{xml_invoice_id}/approve", headers=rh, json={"expected_version": cur_ver}).status_code
+        r409_edit_resp = hc.patch(
             f"/api/invoices/{xml_invoice_id}/fields",
             headers=ah,
-            json={"expected_version": 4, "reason": "Try post-draft edit", "updates": {"invoice_number": "9999999"}},
-        ).status_code
+            json={"expected_version": cur_ver, "reason": "Try post-draft edit", "updates": {"invoice_number": "9999999"}},
+        )
+        r409_edit = r409_edit_resp.status_code
         r409_retry = hc.post(f"/api/invoices/{xml_invoice_id}/retry", headers=ah).status_code
         exp_json = hc.get(f"/api/invoices/{xml_invoice_id}/export?fmt=json", headers=ah)
         exp_xlsx = hc.get(f"/api/invoices/{xml_invoice_id}/export?fmt=xlsx", headers=ah)
@@ -36,7 +39,7 @@ def _verify_api_security_and_idempotency(
     return {
         "unauth_401": r401 == 401,
         "reviewer_approve_403": r403 == 403,
-        "post_draft_edit_409": r409_edit == 409,
+        "post_draft_edit_409": r409_edit == 409 and "draft" in r409_edit_resp.text.lower(),
         "post_draft_retry_409": r409_retry == 409,
         "export_json_ok": exp_json.status_code == 200 and "0000902" in exp_json.text,
         "export_xlsx_ok": exp_xlsx.status_code == 200 and len(exp_xlsx.content) > 500,
