@@ -28,24 +28,47 @@ def _json_safe(obj: Any) -> Any:
     return obj
 
 
-def _extract_invoice(route: str, content: bytes, document_id: str) -> tuple[dict[str, Any], list[str], bool]:
+def _extract_invoice(
+    route: str,
+    content: bytes,
+    filename: str,
+    document_id: str,
+    settings: RuntimeSettings,
+) -> tuple[dict[str, Any], list[str], bool, bool]:
+    """Return (extracted_dict, flags, arithmetic_valid, has_independent_evidence)."""
     if route == "xml":
         try:
             doc = parse_invoice_xml(content, document_id=document_id)
         except (XmlSecurityError, UnsupportedXmlVersionError) as exc:
-            return {"error": str(exc)}, ["UNSUPPORTED_SCHEMA_VERSION"], False
+            return {"error": str(exc)}, ["UNSUPPORTED_SCHEMA_VERSION"], False, False
         fin = verify_invoice_arithmetic(doc)
         flags = sorted(set(doc.validation_flags + fin.flags))
-        return _json_safe(doc.model_dump()), flags, fin.valid
+        return _json_safe(doc.model_dump()), flags, fin.valid, True
 
     if route == "digital_pdf":
         doc, ir = extract_from_digital_pdf(content, document_id=document_id)
         fin = verify_invoice_arithmetic(doc)
-        flags = sorted(set(doc.validation_flags + fin.flags))
-        return _json_safe(doc.model_dump()), flags, fin.valid and ir.pdf_text_trusted
+        if ir.pdf_text_trusted and fin.valid:
+            flags = sorted(set(doc.validation_flags + fin.flags))
+            return _json_safe(doc.model_dump()), flags, True, True
+        if settings.vlm_adapter_dir:
+            from document_ai.vlm_service import extract_with_configured_vlm
 
-    # Scan/photo requires configured VLM/OCR model engine; fail clearly rather than faking extraction.
-    return {"route": route, "status": "requires_vision_model"}, ["LOW_CONFIDENCE", "EVIDENCE_MISSING"], False
+            vdoc, vflags, _ = extract_with_configured_vlm(content, filename, document_id, settings)
+            vfin = verify_invoice_arithmetic(vdoc)
+            return _json_safe(vdoc.model_dump()), sorted(set(vflags + vfin.flags)), vfin.valid, False
+        flags = sorted(set(doc.validation_flags + fin.flags))
+        return _json_safe(doc.model_dump()), flags, fin.valid, ir.pdf_text_trusted
+
+    if settings.vlm_adapter_dir:
+        from document_ai.vlm_service import extract_with_configured_vlm
+
+        vdoc, vflags, _ = extract_with_configured_vlm(content, filename, document_id, settings)
+        vfin = verify_invoice_arithmetic(vdoc)
+        # VLM scan/photo outputs always require independent evidence/human review before auto_ready.
+        return _json_safe(vdoc.model_dump()), sorted(set(vflags + vfin.flags + ["HUMAN_REVIEW_VLM_ROUTE"])), vfin.valid, False
+
+    return {"route": route, "status": "requires_vision_model"}, ["LOW_CONFIDENCE", "EVIDENCE_MISSING"], False, False
 
 
 def process_one_job(settings: RuntimeSettings, worker_id: str) -> bool:
@@ -65,15 +88,17 @@ def process_one_job(settings: RuntimeSettings, worker_id: str) -> bool:
             return True
         try:
             raw = storage.get_bytes(str(inv["storage_key"]))
-            extracted, flags, valid_math = _extract_invoice(str(inv["route"]), raw, str(inv["document_id"]))
+            extracted, flags, valid_math, has_ind_ev = _extract_invoice(
+                str(inv["route"]), raw, str(inv["filename"]), str(inv["document_id"]), settings
+            )
             abst = evaluate_abstention(ReliabilitySignals(
-                ocr_confidence=1.0 if inv["route"] == "xml" else (0.95 if valid_math else 0.4),
-                evidence_match_ratio=1.0 if inv["route"] in ("xml", "digital_pdf") and valid_math else 0.0,
+                ocr_confidence=1.0 if inv["route"] == "xml" else (0.95 if (has_ind_ev and valid_math) else (0.85 if valid_math else 0.4)),
+                evidence_match_ratio=1.0 if (has_ind_ev and valid_math) else 0.0,
                 arithmetic_valid=valid_math,
-                schema_valid="error" not in extracted,
-                supported_xml_or_trusted_pdf=inv["route"] in ("xml", "digital_pdf") and valid_math,
+                schema_valid="error" not in extracted and "INVALID_SCHEMA" not in flags,
+                supported_xml_or_trusted_pdf=has_ind_ev and valid_math,
                 has_blocking_exception=any(f in flags for f in ("UNSUPPORTED_SCHEMA_VERSION", "ARITHMETIC_MISMATCH")),
-                unsupported_critical_count=0 if valid_math else 1,
+                unsupported_critical_count=0 if (has_ind_ev and valid_math) else 1,
             ))
             new_status = "ready_for_approval" if abst.auto_ready else "needs_review"
             conn.execute(

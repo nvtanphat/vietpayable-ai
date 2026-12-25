@@ -35,6 +35,7 @@ export interface InvoiceDetail {
     subtotal_amount: string | null;
     total_tax_amount: string | null;
     calibration_prob: number | null;
+    page_count?: number;
     extracted_json: {
       line_items?: Array<Record<string, { raw?: string; normalized?: string | number | null }>>;
     };

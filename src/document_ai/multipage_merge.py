@@ -30,9 +30,7 @@ def parse_money_tolerant(value: Any) -> Decimal | None:
     has_en_commas = "," in raw and "." not in raw and all(len(p) == 3 for p in raw.split(",")[1:])
     if has_en_commas and raw.count(",") == 1:
         order: tuple[str, ...] = ("en", "vi")
-    elif "," in raw and not has_en_commas:
-        order = ("vi", "en")
-    elif has_vi_dots:
+    elif ("," in raw and not has_en_commas) or has_vi_dots:
         order = ("vi", "en")
     else:
         order = ("en", "vi")

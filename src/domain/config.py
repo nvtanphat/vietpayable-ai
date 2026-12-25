@@ -78,6 +78,7 @@ class RuntimeSettings(BaseModel):
     )
     hf_home: str = Field(default_factory=lambda: os.environ.get("HF_HOME", "/tmp/hf_home"))
     active_model_key: str = Field(default_factory=lambda: os.environ.get("ACTIVE_MODEL_KEY", ""))
+    vlm_adapter_dir: str = Field(default_factory=lambda: os.environ.get("VLM_ADAPTER_DIR", ""))
     model_max_pixels: int = Field(
         default_factory=lambda: int(os.environ.get("MODEL_MAX_PIXELS", "1048576"))
     )

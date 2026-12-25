@@ -35,18 +35,11 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [msg, setMsg] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewKind, setPreviewKind] = useState<"image" | "text">("text");
+  const [pageNum, setPageNum] = useState(1);
 
-  async function load() {
-    const data = await fetchInvoiceDetail(session.access_token, invoiceId);
-    setDetail(data);
-    const next: Record<string, string> = {};
-    for (const f of EDIT_FIELDS) {
-      const val = (data.invoice as unknown as Record<string, unknown>)[f.key];
-      next[f.key] = val == null ? "" : String(val);
-    }
-    setDraft(next);
-    const isXml = data.invoice.route === "xml";
-    const endpoint = isXml ? `/api/invoices/${invoiceId}/file` : `/api/invoices/${invoiceId}/page-image?page=1`;
+  async function loadPage(route: string, page: number) {
+    const isXml = route === "xml";
+    const endpoint = isXml ? `/api/invoices/${invoiceId}/file` : `/api/invoices/${invoiceId}/page-image?page=${page}`;
     setPreviewKind(isXml ? "text" : "image");
     const resp = await fetch(endpoint, { headers: { Authorization: `Bearer ${session.access_token}` } });
     if (resp.ok) {
@@ -56,6 +49,18 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
         return URL.createObjectURL(blob);
       });
     }
+  }
+
+  async function load(targetPage = pageNum) {
+    const data = await fetchInvoiceDetail(session.access_token, invoiceId);
+    setDetail(data);
+    const next: Record<string, string> = {};
+    for (const f of EDIT_FIELDS) {
+      const val = (data.invoice as unknown as Record<string, unknown>)[f.key];
+      next[f.key] = val == null ? "" : String(val);
+    }
+    setDraft(next);
+    await loadPage(data.invoice.route, targetPage);
   }
 
   useEffect(() => {
@@ -149,7 +154,38 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
 
       <div className="split-workspace">
         <div className="panel">
-          <div className="panel-head"><h2>Source Document &amp; Exceptions</h2></div>
+          <div className="panel-head">
+            <h2>Source Document &amp; Exceptions</h2>
+            {(inv.page_count ?? 1) > 1 && (
+              <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
+                <button
+                  className="btn"
+                  disabled={pageNum <= 1}
+                  onClick={() => {
+                    const p = Math.max(1, pageNum - 1);
+                    setPageNum(p);
+                    loadPage(inv.route, p);
+                  }}
+                >
+                  Prev
+                </button>
+                <span style={{ fontSize: 12, color: "#475569" }}>
+                  Page {pageNum} / {inv.page_count}
+                </span>
+                <button
+                  className="btn"
+                  disabled={pageNum >= (inv.page_count ?? 1)}
+                  onClick={() => {
+                    const p = Math.min(inv.page_count ?? 1, pageNum + 1);
+                    setPageNum(p);
+                    loadPage(inv.route, p);
+                  }}
+                >
+                  Next
+                </button>
+              </div>
+            )}
+          </div>
           <div style={{ padding: 12, borderBottom: "1px solid #edf2f7" }}>
             <div className="reason-wrap">
               {(inv.reason_codes ?? []).length === 0 ? (

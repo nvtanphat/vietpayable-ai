@@ -69,7 +69,7 @@ def export_invoices_excel(invoices: list[dict[str, Any]]) -> bytes:
                 str(ln.get("line_amount", "")),
                 str(ln.get("vat_rate", "")),
             ])
-            for col_idx in (3, 6, 7, 8, 9):
+            for col_idx in (2, 3, 6, 7, 8, 9):
                 ws_lines.cell(row=ws_lines.max_row, column=col_idx).number_format = "@"
 
     buf = BytesIO()

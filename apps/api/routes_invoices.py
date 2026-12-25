@@ -126,6 +126,15 @@ def get_invoice(
         ).fetchall()
     inv = _row_to_dict(row)
     inv["reason_codes"] = list(inv.pop("reason_codes_json", None) or [])
+    page_count = 1
+    if Path(str(inv["filename"])).suffix.lower() == ".pdf":
+        import pypdfium2 as pdfium
+
+        raw_pdf = DocumentStorage(settings.storage_root).get_bytes(str(inv["storage_key"]))
+        pdf_doc = pdfium.PdfDocument(raw_pdf)
+        page_count = len(pdf_doc)
+        pdf_doc.close()
+    inv["page_count"] = page_count
     return {
         "invoice": inv,
         "audit_events": [_row_to_dict(e) for e in events],
