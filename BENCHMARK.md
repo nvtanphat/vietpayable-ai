@@ -17,7 +17,7 @@ Exact same `evaluated_doc_ids` across candidates. `Qwen3-VL-2B` & `4B` artifacts
 
 | Candidate | Revision SHA | License | Trainable on T4 | Critical EM | Field F1 | Line-Item F1 | EvMatch | Schema Valid | P50 / P95 Latency | Peak VRAM | Status |
 |---|---|---|---|---:|---:|---:|---:|---:|---:|---:|---|
-| PP-OCRv5 + PP-StructureV3 (`latin_PP-OCRv5_mobile_rec` + `PP-OCRv5_server_det`, `PPStructureV3` available) | `explicit_PP-OCRv5` | Apache-2.0 | CPU wheel (`enable_mkldnn=False`) | 0.1667 | 0.2857 | 0.0000 | 1.0000 | — | 127.5s / 364.8s (CPU) | CPU | PASS (`ppocr_v5_cpu_report.json`, regex KV baseline) |
+| PP-OCRv5 + PP-StructureV3 (`latin_PP-OCRv5_mobile_rec` + `PP-OCRv5_server_det`, `PPStructureV3` available) | `explicit_PP-OCRv5` | Apache-2.0 | CPU wheel (`enable_mkldnn=False`) | 0.1667* | 0.2857* | 0.0000 | 1.0000 | — | 127.5s / 364.8s (CPU) | CPU | PASS (`ppocr_v5_cpu_report.json`, regex KV baseline*) |
 | PaddleOCR-VL-1.8 | `7ce6ff8e4aac...` | Apache-2.0 | Smoke OK (prior v3) | — | — | — | — | — | — | 2.22 GB (v3) | RUNNING (`bench-paddle-vl` v1, T4) |
 | Qwen3-VL-2B-Instruct | `89644892e4d8...` | Apache-2.0 | **Yes** (`loss=1.9331`, `3.21M` params) | 0.2708 | 0.2968 | 0.0241 | 0.9040 | 0.825 | 45.9s / 61.0s | 1.94 GB | PASS (`screen_qwen3_vl_2b_report.json`) |
 | **Qwen3-VL-4B-Instruct** | `ebb281ec70b0...` | Apache-2.0 | **Yes** (`loss=2.0635`, `5.90M` params) | **0.5125** | **0.5616** | **0.2260** | **0.9242** | 0.825 | 57.0s / 77.5s | 3.45 GB | PASS (`screen_qwen3_vl_4b_report.json`) |
