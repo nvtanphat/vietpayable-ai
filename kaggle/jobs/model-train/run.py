@@ -146,7 +146,7 @@ def main() -> None:
         "max_seq_tokens": max_seq_tokens,
         "optimizer_steps": steps_done,
         "loss_first_10_avg": round(sum(losses[:10]) / max(1, len(losses[:10])), 4),
-        "loss_last_10_avg": round(sum(losses[-10:]) / max(1, len(losses[-10])), 4),
+        "loss_last_10_avg": round(sum(losses[-10:]) / max(1, len(losses[-10:])), 4),
         "peak_vram_gb": round(torch.cuda.max_memory_allocated(0) / (1024**3), 2),
         "checkpoints": ckpts,
         "E3_before": e3_before,

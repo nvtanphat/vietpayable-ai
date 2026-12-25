@@ -42,6 +42,6 @@ Exact same `evaluated_doc_ids` across `Qwen3-VL-2B`, `Qwen3-VL-4B`, and `PP-OCRv
 |---|---|---|---:|---|
 | Synthetic calibration (dev, digital, HTML v5) | MEASURED (small n) | 0 / 20 false accepts (Brier `0.000121`, ECE `0.011`) | 0.139108 | `artifacts/test_reports/oracles_cpu_report.json` |
 | Real VAT frozen test (G9) | BLOCKED | 0 / 0 | — | Real VAT unavailable |
-| Deterministic 3-way scenarios & live PG (G5) | PASS | 36 / 36 tests (34 v6 + 2 live PG16) | — | `artifacts/test_reports/business_test_report.json`, `artifacts/test_reports/e2e_report.json` |
+| Deterministic 3-way scenarios & live PG (G5) | PASS | 45 / 45 tests (43 v12 + 2 live PG16 v8) | — | `artifacts/test_reports/business_test_report.json`, `artifacts/test_reports/e2e_report.json` |
 | **ERPNext real draft integration (G7a)** | **PASS** | `ACC-PINV-2026-00001` (`docstatus=0`, idempotent `1\t0`, HTTP `503` fail-closed) | — | `artifacts/test_reports/erpnext_e2e_report.json`, `erpnext_api_evidence.json` |
-| Playwright browser E2E (G8) | PASS (v5 HTML v5) | 2/2 uploads + edit + approve + export + 503 check | — | `artifacts/demo/` |
+| Playwright browser E2E (G8) | PASS (v8 HTML v5, `9516f06`) | 2/2 uploads + edit + approve + export + clean 503 banner | — | `artifacts/demo/` |

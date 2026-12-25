@@ -21,7 +21,7 @@ WORK_DATA = Path("/tmp/vp_prof_data")
 
 
 def _bootstrap() -> Path:
-    pkgs = ["bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
+    pkgs = ["peft", "bitsandbytes", "PyYAML", "pydantic", "pydantic-settings", "defusedxml", "pypdf", "pypdfium2", "pdfplumber", "openpyxl"]
     subprocess.run([sys.executable, "-m", "pip", "install", "-q", *pkgs], check=True)
     if WORK_SRC.exists():
         shutil.rmtree(WORK_SRC)
@@ -46,11 +46,16 @@ def main() -> None:
     import torch
     from PIL import Image
 
-    from document_ai.eval.benchmark_helpers import gold_view_from_canonical, load_split_rows
     from document_ai.calibration import ReliabilitySignals, compute_brier_and_ece, evaluate_abstention
+    from document_ai.eval.benchmark_helpers import (
+        gold_view_from_canonical,
+        load_split_rows,
+        select_stratified_dev_cohort,
+    )
+    from document_ai.eval.runtime_profile import check_parity_digest, measure_latency_ms
+    from document_ai.eval.sft_trainer import eval_e3_cohort
     from document_ai.metrics import binomial_upper_bound, evaluate_predictions
     from document_ai.pdf_extractor import extract_from_digital_pdf
-    from document_ai.eval.runtime_profile import check_parity_digest, measure_latency_ms
     from document_ai.vlm_adapter import EXTRACTION_PROMPT, infer_qwen_vl, load_qwen_vl
     from domain.config import load_yaml
     from domain.financial import verify_invoice_arithmetic
@@ -118,10 +123,17 @@ def main() -> None:
     repo_id = next(c["repo_id"] for c in mcfg["candidates"] if c["key"] == winner_key)
 
     vlm_prof: dict[str, Any] = {"status": "SKIPPED"}
+    adapter_eval: dict[str, Any] = {"status": "SKIPPED"}
+    adapter_sha256: str | None = None
+    if adapter_dir:
+        sf = Path(adapter_dir) / "adapter_model.safetensors"
+        if sf.is_file():
+            adapter_sha256 = hashlib.sha256(sf.read_bytes()).hexdigest()
     if sample_img is not None and torch.cuda.is_available():
         torch.cuda.init()
         _ = torch.empty(1, device="cuda:0")
         modes: dict[str, Any] = {}
+        dev_cohort = select_stratified_dev_cohort(data_root, limit=20)
         for mode_name, is_4bit in (("nf4_4bit_sdpa", True), ("fp16_native_sdpa", False)):
             torch.cuda.reset_peak_memory_stats(0)
             model, processor, meta = load_qwen_vl(repo_id, max_pixels=max_pixels, adapter_path=adapter_dir, load_in_4bit=is_4bit)
@@ -132,9 +144,16 @@ def main() -> None:
                 "peak_vram_gb": round(torch.cuda.max_memory_allocated(0) / (1024**3), 2),
                 "parity": check_parity_digest(EXTRACTION_PROMPT, max_pixels, meta["revision"]),
             }
+            if mode_name == "fp16_native_sdpa" and adapter_dir:
+                adapter_eval = {
+                    "status": "PASS",
+                    "mode": mode_name,
+                    "adapter_sha256": adapter_sha256,
+                    "e3_after": eval_e3_cohort(model, processor, data_root, dev_cohort, max_pixels, adaptive=False),
+                }
             del model, processor
             torch.cuda.empty_cache()
-        vlm_prof = {"status": "PASS", "repo_id": repo_id, "adapter_used": bool(adapter_dir), "modes": modes}
+        vlm_prof = {"status": "PASS", "repo_id": repo_id, "adapter_used": bool(adapter_dir), "adapter_sha256": adapter_sha256, "modes": modes}
 
     report = {
         "gate": "G4-G6-PROFILE-AND-CALIBRATION",
@@ -145,6 +164,7 @@ def main() -> None:
         "digital_pdf_metrics": evaluate_predictions(pdf_eval) if pdf_eval else {},
         "digital_pdf_latency_ms": pdf_lat,
         "vlm_profile": vlm_prof,
+        "adapter_eval": adapter_eval,
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
         "elapsed_gpu_hours": round((time.perf_counter() - t0) / 3600.0, 4),
     }
