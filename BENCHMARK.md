@@ -34,7 +34,7 @@ Exact same `evaluated_doc_ids` across candidates. `Qwen3-VL-2B` & `4B` artifacts
 | E2 (prior) | ReportLab v1 | Fixed vs layout crops (`4B`) | 12 | 0.2917 (-7.5 pp) | 0.4118 | 0.3908 | 62.3s / 63.3s | Re-running on HTML v5 | `model_benchmark_v1_data_report.json` |
 | E1/E2 | HTML v5 | Fixed vs adaptive vs crops (`4B`, `2048` tok) | 18 | Base `0.4352` / E1 `0.3889` / E2 `0.1852` | Base `0.4747` / E1 `0.4375` / E2 `0.2222` | Base `0.1377` / E1 `0.1033` / E2 `0.0307` | Base `59.6s/171.0s` | **REJECT E1 & E2; retain Original RGB + Global View** | `artifacts/test_reports/experiments_e1_e2_report.json` |
 | E3 | HTML v5 | Pretrained vs fine-tuned | — | — | — | — | — | PENDING | — |
-| Q | HTML v5 | Native NF4 vs Pure FP16 SDPA (`4B` base) | 1 (warmup+3) | — | — | — | — | RUNNING (`demo-release` v1, T4 #2) | — |
+| Q | HTML v5 | Native NF4 vs Pure FP16 SDPA (`4B` base, `512` tok) | 1 (warmup+3) | Parity `85132deacc6e` | — | — | NF4 `40.2s/40.2s` (load `65.0s`, `3.41GB`) vs **FP16 `38.1s/38.1s` (load `6.9s`, `9.42GB`)** | **Adopt FP16 SDPA for serving (`9.5×` faster cold load, `-5.2%` latency, no 4-bit drop)** | `artifacts/test_reports/runtime_profile_report.json` |
 
 ## Reliability, Reconciliation & E2E (G4 / G5 / G7a / G8)
 

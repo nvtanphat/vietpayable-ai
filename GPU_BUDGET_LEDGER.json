@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 6.6977,
+  "total_gpu_hours_used": 6.8231,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -97,6 +97,13 @@
       "gpu_hours": 1.5662,
       "status": "COMPLETE_PASS_HTML_V5_10DEV",
       "recorded_at": "2026-12-25T08:25:44.964937+00:00"
+    },
+    {
+      "job": "demo-release",
+      "kernel_id": "jyang10/vietpayable-demo-release",
+      "gpu_hours": 0.1254,
+      "status": "COMPLETE_PASS_Q_NF4_VS_FP16",
+      "recorded_at": "2026-12-25T08:36:00.835432+00:00"
     }
   ]
 }
