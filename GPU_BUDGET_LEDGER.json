@@ -5,7 +5,7 @@
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 11.3758,
+  "total_gpu_hours_used": 12.657,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -125,6 +125,13 @@
       "gpu_hours": 0.5458,
       "status": "COMPLETE_PASS_G6_MERGED_FP16_AND_G3_E3_AFTER",
       "recorded_at": "2026-12-25T11:06:17+00:00"
+    },
+    {
+      "job": "recovery-ablation",
+      "kernel_id": "jyang10/vietpayable-recovery-ablation-t4",
+      "gpu_hours": 1.2812,
+      "status": "COMPLETE_PASS_B1_B2_EM_1_0_MP_0_8772_C1_DESKEW",
+      "recorded_at": "2026-12-25T13:08:39+00:00"
     }
   ]
 }
