@@ -13,7 +13,7 @@ Execution mode: All compute workloads execute on Kaggle via [`kaggle/runner.py`]
 | **G2** | Four-model screening, E1/E2 ablations, oracle diagnostics, winner lock | **PASS** | All 4/4 candidates evaluated on HTML v5; E1/E2 rejected in favor of Original RGB + Global View. Locked winner: `Qwen/Qwen3-VL-4B-Instruct` (`ebb281ec70b0...`). |
 | **G3** | SFT (`smoke 32 → pilot 500 → main ≤ 2,000`), E3 before/after, manifest lock | **PASS** (promoted) | `model-train` v1 (`1,400/2,000` samples, vision frozen, all 3 checkpoints saved & hashed; `len(losses[-10:])` typo fixed in `0fa1706`). Merged FP16 SDPA `E3_AFTER` (`demo-release` v4, `50e910e2a326...`): EM `0.4667 → 0.8500`, Doc EM `0.0000 → 0.8500` (`17/17` single-page exact), Field F1 `0.5045 → 0.9189`, Line F1 `0.2067 → 0.6133`, EvMatch `0.8922 → 1.0000`, unsupported `11 → 0`. |
 | **G4** | Evidence grounding, calibration, abstention | **PASS** (synthetic dev) | Dev digital (`n=20`): Brier `0.000121`, ECE `0.011`, `0/20` false accepts, 95% exact Clopper-Pearson upper bound `0.139108`. Cross-page merge (`multipage_merge.py`) `3/3` PASS. |
-| **G5** | Entity resolution, 3-way match, concurrency, QA | **PASS** | `business-test` v12 (`9516f06`, `92fffaf7efc8...`): `ruff`, `mypy` (`54` files), `pytest` `43 passed, 2 skipped` (`6.38s`) + `2/2` live PG16 (`fullstack-e2e` v8, `0.90s`) = `45/45` PASS. |
+| **G5** | Entity resolution, 3-way match, concurrency, QA | **PASS** | `business-test` v13 (`b4b2cb6`, `044e98ec7224...`): `ruff`, `mypy` (`54` files), `pytest` `43 passed, 2 skipped` (`6.03s`) + `2/2` live PG16 (`fullstack-e2e` v8, `0.90s`) = `45/45` PASS. |
 | **G6** | Runtime profiling, parity, `Q` optimization | **PASS** (post-G3) | `demo-release` v4 (`0.5458h` GPU, `50e910e2a326...`): Digital PDF IR `150.48 ms` P50 (`20/20 = 1.0000`); merged `fp16_native_sdpa` (`6.18s` load = `9.5×`, `37.81s` P50 = `1.88×`, `10.91 GB`, parity `85132deacc6e`). |
 | **G7a** | FastAPI, PG16, worker, 2-screen UI, live ERPNext v15 draft | **PASS** | `fullstack-e2e` v8 (PG16 + React + 38 lines + clean `503` banner) & `erpnext-e2e` v5 (`613.86s`, native ERPNext v15 + MariaDB 10.11 + Redis + Draft `ACC-PINV-2026-00001` `docstatus=0`, idempotent `1\t0`). |
 | **G7b** | Deferred screens & batch UX | DEFERRED | Outside 7-day MVP scope. |
@@ -38,7 +38,7 @@ Recorded in [`GPU_BUDGET_LEDGER.json`](../GPU_BUDGET_LEDGER.json) on pinned sing
 | G3 optimizer/RNG state (`main/trainer_state.pt`) | `a96db8fc983a205637afd735818ae1744e16ff573781076994fce51c857522da` |
 | G3/G6 evaluation report (`runtime_profile_report.json`) | `50e910e2a32690eac6b7eeeba66fcb0c2f9ad740c6a7f6ed060bfa0ce9fe77e5` |
 | Dependency spec (`pyproject.toml`) | `6b0330a8791bd79c33050f2f60ef2c3ab26563bcbcc23b8b84d2242a310075c5` |
-| Business QA report (`business_test_report.json`) | `92fffaf7efc86ed1a122ecf39fcb8dbb04beca38b0011e0ec1e77a785dfe1f20` |
+| Business QA report (`business_test_report.json`) | `044e98ec72248e7044eeaec410d4b998346db81f82c67d921b9e21d94e019783` |
 | Full-stack E2E report (`e2e_report.json`) | `cc234cd7082d3fc3c1b3f6d3ee834dc820749861b3b96d04f40033c1a6b353a1` |
 
 ## Open Blockers
