@@ -1,0 +1,41 @@
+# Excluded local specification
+VietPayable_AI_Production_Architecture_v1.9_FINAL.md
+
+# Secrets & credentials
+.env
+.env.*
+!.env.example
+.kaggle/
+kaggle.json
+.kaggle_accounts.json
+access_token
+*.pem
+*.key
+
+# Artifacts, datasets & model weights
+artifacts/
+data/
+checkpoints/
+*.pt
+*.pth
+*.safetensors
+*.onnx
+*.gguf
+
+# Python / Node / test caches
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+node_modules/
+dist/
+build/
+coverage/
+playwright-report/
+test-results/
+
+# OS / editor
+.DS_Store
+Thumbs.db
