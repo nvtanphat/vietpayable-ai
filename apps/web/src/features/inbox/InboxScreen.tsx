@@ -1,5 +1,14 @@
 import React, { useEffect, useRef, useState } from "react";
-import { InvoiceQuery, InvoiceRow, fetchReasonCodes, formatVnd, retryInvoice, uploadInvoiceFile } from "../../api";
+import {
+  InvoiceQuery,
+  InvoiceRow,
+  exportInvoicesBatch,
+  fetchInvoices,
+  fetchReasonCodes,
+  formatVnd,
+  retryInvoice,
+  uploadInvoiceFile,
+} from "../../api";
 import { MATCH_VI, ROUTE_VI, STATUS_VI, translateReason, visibleWarningCodes } from "../../labels";
 
 interface Props {
@@ -11,6 +20,8 @@ interface Props {
   onOpen: (id: number) => void;
   onRefresh: (override?: InvoiceQuery) => Promise<void>;
 }
+
+const PAGE_SIZE = 50;
 
 function statusTagClass(status: string): string {
   if (status === "approved" || status === "draft_created" || status === "ready_for_approval") return "status-tag tag-ok";
@@ -28,7 +39,9 @@ function matchDotClass(status: string): string {
 export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen, onRefresh }: Props) {
   const inputRef = useRef<HTMLInputElement | null>(null);
   const [busy, setBusy] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [reasonCatalog, setReasonCatalog] = useState<string[]>([]);
+  const [dupDocId, setDupDocId] = useState<string | null>(null);
   const [message, setMessage] = useState<{ kind: "ok" | "err"; text: string } | null>(null);
 
   useEffect(() => {
@@ -36,14 +49,8 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
   }, []);
 
   const allReasons = Array.from(
-    new Set([
-      ...reasonCatalog,
-      ...rows.flatMap((r) => visibleWarningCodes(r.reason_codes)),
-      ...(query.exception ? [query.exception] : []),
-    ])
-  )
-    .filter((c) => c !== "MATCHED" && c !== "PARTIAL_RECEIPT_OK")
-    .sort();
+    new Set([...reasonCatalog, ...rows.flatMap((r) => visibleWarningCodes(r.reason_codes)), ...(query.exception ? [query.exception] : [])])
+  ).filter((c) => c !== "MATCHED" && c !== "PARTIAL_RECEIPT_OK").sort();
 
   const statusCounts = {
     all: rows.length,
@@ -53,20 +60,55 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
     rejected: rows.filter((r) => r.status === "rejected" || r.status === "failed").length,
   };
 
+  const allChecked = rows.length > 0 && rows.every((r) => selectedIds.includes(r.id));
+  const offset = query.offset ?? 0;
+
   async function handleFileChange(ev: React.ChangeEvent<HTMLInputElement>) {
-    const file = ev.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(ev.target.files ?? []);
+    if (files.length === 0) return;
+    setBusy(true);
+    setMessage(null);
+    setDupDocId(null);
+    let okCount = 0;
+    const errs: string[] = [];
+    for (const file of files) {
+      try {
+        await uploadInvoiceFile(token, file);
+        okCount += 1;
+      } catch (err) {
+        const text = err instanceof Error ? err.message : "Tải hóa đơn thất bại";
+        const m = text.match(/INV-[A-F0-9]+/);
+        if (m) setDupDocId(m[0]);
+        errs.push(`${file.name}: ${text}`);
+      }
+    }
+    if (errs.length === 0) {
+      setMessage({ kind: "ok", text: `Đã tải lên ${okCount} hóa đơn.` });
+    } else {
+      setMessage({ kind: "err", text: `${okCount > 0 ? `Thành công ${okCount}. ` : ""}${errs.join(" | ")}` });
+    }
+    await onRefresh();
+    setBusy(false);
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  async function openDuplicate(docId: string) {
+    const found = await fetchInvoices(token, { q: docId, limit: 5 });
+    const exact = found.find((r) => r.document_id === docId) ?? found[0];
+    if (exact) onOpen(exact.id);
+  }
+
+  async function handleBatchExport() {
+    if (selectedIds.length === 0) return;
     setBusy(true);
     setMessage(null);
     try {
-      const created = await uploadInvoiceFile(token, file);
-      setMessage({ kind: "ok", text: `Đã tải lên ${created.document_id}.` });
-      await onRefresh();
+      await exportInvoicesBatch(token, selectedIds);
+      setMessage({ kind: "ok", text: `Đã xuất bảng kê Excel cho ${selectedIds.length} hóa đơn.` });
     } catch (err) {
-      setMessage({ kind: "err", text: err instanceof Error ? err.message : "Tải hóa đơn thất bại" });
+      setMessage({ kind: "err", text: err instanceof Error ? err.message : "Xuất bảng kê thất bại" });
     } finally {
       setBusy(false);
-      if (inputRef.current) inputRef.current.value = "";
     }
   }
 
@@ -85,9 +127,14 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
   }
 
   function applyFilter(patch: Partial<InvoiceQuery>) {
-    const next = { ...query, ...patch };
+    const next = { ...query, offset: 0, ...patch };
     onQueryChange(next);
+    setSelectedIds([]);
     void onRefresh(next);
+  }
+
+  function toggleOne(id: number) {
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   return (
@@ -98,7 +145,7 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
           <p className="page-hint">Tiếp nhận, kiểm tra chứng từ và đối soát đơn mua hàng trước khi tạo nháp ERPNext.</p>
         </div>
         <div className="btn-group">
-          <input ref={inputRef} type="file" accept=".xml,.pdf,.png,.jpg,.jpeg,.webp" style={{ display: "none" }} onChange={handleFileChange} />
+          <input ref={inputRef} type="file" multiple accept=".xml,.pdf,.png,.jpg,.jpeg,.webp" style={{ display: "none" }} onChange={handleFileChange} />
           <button className="btn" onClick={() => onRefresh()} disabled={busy || loading}>Làm mới</button>
           <button className="btn btn-primary" onClick={() => inputRef.current?.click()} disabled={busy}>
             {busy ? "Đang tải..." : "Tải hóa đơn lên"}
@@ -114,31 +161,33 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
           { key: "draft_created", label: "Đã tạo nháp", count: statusCounts.draft_created },
           { key: "rejected", label: "Từ chối / Lỗi", count: statusCounts.rejected },
         ].map((t) => (
-          <button
-            key={t.key || "all"}
-            role="tab"
-            aria-selected={(query.status ?? "") === t.key}
-            className={`view-tab ${(query.status ?? "") === t.key ? "active" : ""}`}
-            onClick={() => applyFilter({ status: t.key })}
-          >
+          <button key={t.key || "all"} role="tab" aria-selected={(query.status ?? "") === t.key} className={`view-tab ${(query.status ?? "") === t.key ? "active" : ""}`} onClick={() => applyFilter({ status: t.key })}>
             {t.label}
             {!query.status && t.count > 0 && <span className="tab-count">({t.count})</span>}
           </button>
         ))}
       </div>
 
-      {message && <div className={`notice ${message.kind === "err" ? "notice-err" : "notice-ok"}`}>{message.text}</div>}
+      {message && (
+        <div className={`notice ${message.kind === "err" ? "notice-err" : "notice-ok"}`} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 10 }}>
+          <span>{message.text}</span>
+          {dupDocId && <button type="button" className="btn-link" onClick={() => void openDuplicate(dupDocId)}>Mở hóa đơn gốc ({dupDocId})</button>}
+        </div>
+      )}
+
+      {selectedIds.length > 0 && (
+        <div className="bulk-bar">
+          <span>Đã chọn <strong>{selectedIds.length}</strong> hóa đơn</span>
+          <div className="btn-group">
+            <button type="button" className="btn btn-sm btn-outline-accent" disabled={busy} onClick={() => void handleBatchExport()}>Xuất Excel đã chọn</button>
+            <button type="button" className="btn-link" style={{ fontSize: 12.5 }} onClick={() => setSelectedIds([])}>Bỏ chọn</button>
+          </div>
+        </div>
+      )}
 
       <div className="panel">
         <div className="filter-bar">
-          <input
-            type="search"
-            aria-label="Tìm kiếm hóa đơn"
-            placeholder="Tìm mã chứng từ, nhà cung cấp, MST, số HĐ, số PO..."
-            value={query.q ?? ""}
-            onChange={(e) => onQueryChange({ ...query, q: e.target.value })}
-            onKeyDown={(e) => { if (e.key === "Enter") void onRefresh(query); }}
-          />
+          <input type="search" aria-label="Tìm kiếm hóa đơn" placeholder="Tìm mã chứng từ, nhà cung cấp, MST, số HĐ, số PO..." value={query.q ?? ""} onChange={(e) => onQueryChange({ ...query, q: e.target.value })} onKeyDown={(e) => { if (e.key === "Enter") applyFilter({}); }} />
           <select aria-label="Lọc nguồn chứng từ" value={query.route ?? ""} onChange={(e) => applyFilter({ route: e.target.value })}>
             <option value="">Tất cả nguồn</option>
             {Object.entries(ROUTE_VI).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
@@ -147,9 +196,16 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
             <option value="">Tất cả cảnh báo</option>
             {allReasons.map((code) => <option key={code} value={code}>{translateReason(code)}</option>)}
           </select>
-          <button className="btn btn-sm" onClick={() => void onRefresh(query)}>Tìm</button>
+          <select aria-label="Sắp xếp" value={query.sort ?? "newest"} onChange={(e) => applyFilter({ sort: e.target.value })}>
+            <option value="newest">Mới nhất</option>
+            <option value="date_desc">Ngày hóa đơn mới</option>
+            <option value="amount_desc">Tổng tiền giảm dần</option>
+            <option value="amount_asc">Tổng tiền tăng dần</option>
+            <option value="invoice_number">Số hóa đơn</option>
+          </select>
+          <button className="btn btn-sm" onClick={() => applyFilter({})}>Tìm</button>
           {(query.q || query.status || query.route || query.exception) && (
-            <button className="btn-link" style={{ fontSize: 12.5 }} onClick={() => applyFilter({ q: "", status: "", route: "", exception: "" })}>Xóa lọc</button>
+            <button className="btn-link" style={{ fontSize: 12.5 }} onClick={() => applyFilter({ q: "", status: "", route: "", exception: "", sort: "newest" })}>Xóa lọc</button>
           )}
         </div>
 
@@ -157,6 +213,7 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
           <table className="ledger-table">
             <thead>
               <tr>
+                <th style={{ width: 32 }}><input type="checkbox" aria-label="Chọn tất cả" checked={allChecked} onChange={() => setSelectedIds(allChecked ? [] : rows.map((r) => r.id))} /></th>
                 <th>Chứng từ</th>
                 <th>Nhà cung cấp</th>
                 <th>Số HĐ</th>
@@ -169,13 +226,14 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
             </thead>
             <tbody>
               {loading && rows.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 28, color: "#64748b" }}>Đang tải danh sách hóa đơn...</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: "center", padding: 28, color: "#64748b" }}>Đang tải danh sách hóa đơn...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 34, color: "#64748b" }}>Chưa có hóa đơn phù hợp. Tải hóa đơn lên hoặc xóa bộ lọc đang áp dụng.</td></tr>
+                <tr><td colSpan={9} style={{ textAlign: "center", padding: 34, color: "#64748b" }}>Chưa có hóa đơn phù hợp. Tải hóa đơn lên hoặc xóa bộ lọc đang áp dụng.</td></tr>
               ) : rows.map((r) => {
                 const warns = visibleWarningCodes(r.reason_codes);
                 return (
                   <tr key={r.id}>
+                    <td><input type="checkbox" aria-label={`Chọn ${r.document_id}`} checked={selectedIds.includes(r.id)} onChange={() => toggleOne(r.id)} /></td>
                     <td>
                       <div className="cell-primary">{r.document_id}</div>
                       <div className="cell-sub">{r.filename} ({ROUTE_VI[r.route] ?? r.route})</div>
@@ -214,6 +272,16 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
             </tbody>
           </table>
         </div>
+
+        {(offset > 0 || rows.length >= PAGE_SIZE) && (
+          <div className="pager-bar">
+            <span className="cell-sub">Hiển thị {rows.length} dòng (từ {offset + 1})</span>
+            <div className="btn-group">
+              <button className="btn btn-sm" disabled={offset === 0} onClick={() => applyFilter({ offset: Math.max(0, offset - PAGE_SIZE), limit: PAGE_SIZE })}>Trang trước</button>
+              <button className="btn btn-sm" disabled={rows.length < PAGE_SIZE} onClick={() => applyFilter({ offset: offset + PAGE_SIZE, limit: PAGE_SIZE })}>Trang sau</button>
+            </div>
+          </div>
+        )}
       </div>
     </section>
   );

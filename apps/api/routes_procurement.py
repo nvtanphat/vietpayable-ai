@@ -27,17 +27,59 @@ def _parse_dec(raw: str, name: str) -> Decimal:
 
 @router.get("/pos")
 def list_purchase_orders(
+    q: str | None = None,
+    supplier_tax_id: str | None = None,
     user: dict[str, Any] = Depends(require_user),
     settings: RuntimeSettings = Depends(get_settings),
 ) -> list[dict[str, Any]]:
     _ = user
+    clauses: list[str] = []
+    params: list[Any] = []
+    if supplier_tax_id and supplier_tax_id.strip():
+        clauses.append("supplier_tax_id = %s")
+        params.append(supplier_tax_id.strip())
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        clauses.append("(po_number ILIKE %s OR supplier_name ILIKE %s OR supplier_tax_id ILIKE %s OR sku ILIKE %s)")
+        params.extend([like, like, like, like])
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
     with get_conn(settings) as conn:
-        rows = conn.execute("SELECT * FROM purchase_orders ORDER BY po_number, po_line_id LIMIT 500").fetchall()
+        rows = conn.execute(f"SELECT * FROM purchase_orders {where} ORDER BY po_number, po_line_id LIMIT 500", params).fetchall()
     out: list[dict[str, Any]] = []
     for r in rows:
         item = dict(r)
         for k in ("ordered_qty", "unit_price", "already_billed_qty"):
             item[k] = str(item[k])
+        if item.get("created_at") is not None:
+            item["created_at"] = item["created_at"].isoformat()
+        out.append(item)
+    return out
+
+
+@router.get("/grs")
+def list_goods_receipts(
+    q: str | None = None,
+    po_number: str | None = None,
+    user: dict[str, Any] = Depends(require_user),
+    settings: RuntimeSettings = Depends(get_settings),
+) -> list[dict[str, Any]]:
+    _ = user
+    clauses: list[str] = []
+    params: list[Any] = []
+    if po_number and po_number.strip():
+        clauses.append("po_number = %s")
+        params.append(po_number.strip())
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        clauses.append("(gr_number ILIKE %s OR po_number ILIKE %s OR sku ILIKE %s)")
+        params.extend([like, like, like])
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    with get_conn(settings) as conn:
+        rows = conn.execute(f"SELECT * FROM goods_receipts {where} ORDER BY gr_number, po_line_id LIMIT 500", params).fetchall()
+    out: list[dict[str, Any]] = []
+    for r in rows:
+        item = dict(r)
+        item["received_qty"] = str(item["received_qty"])
         if item.get("created_at") is not None:
             item["created_at"] = item["created_at"].isoformat()
         out.append(item)

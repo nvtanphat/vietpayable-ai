@@ -10,11 +10,13 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from apps.api.auth import create_access_token, get_settings, require_approver, require_user, verify_password
-from apps.api.schemas import ApproveRequest, LoginRequest, RejectRequest
+from apps.api.invoice_helpers import invoice_row_to_export_record
+from apps.api.schemas import ApproveRequest, BatchExportRequest, LoginRequest, RejectRequest, RematchRequest
 from domain.config import RuntimeSettings
 from integrations.erpnext import ErpIntegrationError, ErpNextClient
 from integrations.exporter import export_invoice_json, export_invoices_excel
 from workers.db import get_conn
+from workers.matching_db import check_duplicate_invoice, run_db_three_way_match
 
 router = APIRouter(prefix="/api", tags=["actions"])
 
@@ -168,29 +170,69 @@ def export_invoice(
         inv = conn.execute("SELECT * FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
     if not inv:
         raise HTTPException(status_code=404, detail="Invoice not found")
-    record = {
-        "document_id": inv["document_id"], "invoice_series": inv["invoice_series"],
-        "invoice_number": inv["invoice_number"], "invoice_date": inv["invoice_date"],
-        "seller_tax_id": inv["seller_tax_id"], "seller_name": inv["seller_name"],
-        "po_reference": inv["po_reference"], "currency": inv["currency"],
-        "subtotal_amount": str(inv["subtotal_amount"]) if inv["subtotal_amount"] is not None else "",
-        "total_tax_amount": str(inv["total_tax_amount"]) if inv["total_tax_amount"] is not None else "",
-        "total_amount": str(inv["total_amount"]) if inv["total_amount"] is not None else "",
-        "status": inv["status"], "match_status": inv.get("match_status", ""),
-        "erp_draft_id": inv["erp_draft_id"] or "", "reason_codes": list(inv["reason_codes_json"] or []),
-        "line_items": [
-            {
-                "row_id": ln.get("row_id", ""), "sku": (ln.get("sku") or {}).get("normalized", ""),
-                "description": (ln.get("description") or {}).get("normalized", ""),
-                "uom": (ln.get("uom") or {}).get("normalized", ""),
-                "quantity": str((ln.get("quantity") or {}).get("normalized", "")),
-                "unit_price": str((ln.get("unit_price") or {}).get("normalized", "")),
-                "line_amount": str((ln.get("line_amount") or {}).get("normalized", "")),
-                "vat_rate": str((ln.get("vat_rate") or {}).get("normalized", "")),
-            }
-            for ln in (inv["extracted_json"] or {}).get("line_items", [])
-        ],
-    }
+    record = invoice_row_to_export_record(dict(inv))
     if fmt == "xlsx":
         return Response(content=export_invoices_excel([record]), media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", headers={"Content-Disposition": f'attachment; filename="{inv["document_id"]}.xlsx"'})
     return Response(content=export_invoice_json(record), media_type="application/json", headers={"Content-Disposition": f'attachment; filename="{inv["document_id"]}.json"'})
+
+
+@router.post("/invoices/export-batch")
+def export_invoices_batch(
+    body: BatchExportRequest,
+    user: dict[str, Any] = Depends(require_user),
+    settings: RuntimeSettings = Depends(get_settings),
+) -> Response:
+    """Export selected invoices into a single multi-row Excel ledger workbook."""
+    _ = user
+    with get_conn(settings) as conn:
+        rows = conn.execute("SELECT * FROM invoices WHERE id = ANY(%s) ORDER BY id DESC", (body.invoice_ids,)).fetchall()
+    if not rows:
+        raise HTTPException(status_code=404, detail="No matching invoices found")
+    records = [invoice_row_to_export_record(dict(r)) for r in rows]
+    return Response(
+        content=export_invoices_excel(records),
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="vietpayable-batch.xlsx"'},
+    )
+
+
+@router.post("/invoices/{invoice_id}/rematch")
+def rematch_invoice(
+    invoice_id: int,
+    body: RematchRequest,
+    user: dict[str, Any] = Depends(require_user),
+    settings: RuntimeSettings = Depends(get_settings),
+) -> dict[str, Any]:
+    """Re-run real PostgreSQL 3-way PO/GR matching after human edit or PO selection."""
+    with get_conn(settings) as conn:
+        cur = conn.execute("SELECT * FROM invoices WHERE id = %s FOR UPDATE", (invoice_id,)).fetchone()
+        if not cur:
+            raise HTTPException(status_code=404, detail="Invoice not found")
+        if int(cur["version"]) != body.expected_version:
+            raise HTTPException(status_code=409, detail="Optimistic lock conflict; refresh invoice")
+        if str(cur["status"]) == "draft_created":
+            raise HTTPException(status_code=409, detail="Cannot rematch after ERPNext draft is created")
+        ext = dict(cur["extracted_json"] or {})
+        po_ref = body.po_reference.strip() if body.po_reference is not None else cur["po_reference"]
+        if body.po_reference is not None:
+            ext["po_reference"] = {**(ext.get("po_reference") or {}), "normalized": po_ref or None, "source": "user_corrected"}
+        for hdr in ("seller_tax_id", "invoice_series", "invoice_number", "total_amount", "subtotal_amount", "total_tax_amount"):
+            if cur[hdr] is not None:
+                ext[hdr] = {**(ext.get(hdr) or {}), "normalized": str(cur[hdr])}
+        dup = check_duplicate_invoice(conn, invoice_id, cur["seller_tax_id"], cur["invoice_series"], cur["invoice_number"])
+        comp_total = sum((Decimal(str((ln.get("line_amount") or {}).get("normalized") or "0")) for ln in ext.get("line_items") or []), Decimal("0")) + Decimal(str(cur["total_tax_amount"] or "0"))
+        match_status, match_codes, match_detail, _ = run_db_three_way_match(conn, dict(cur), ext, comp_total, dup)
+        existing_reasons = [c for c in (cur["reason_codes_json"] or []) if c in ("HUMAN_REVIEW_VLM_ROUTE", "XML_SIGNATURE_UNVERIFIED")]
+        merged_reasons = sorted(set(existing_reasons + match_codes))
+        conn.execute(
+            "UPDATE invoices SET po_reference = %s, extracted_json = %s::jsonb, match_status = %s, "
+            "match_json = %s::jsonb, reason_codes_json = %s::jsonb, version = version + 1, updated_at = NOW() WHERE id = %s",
+            (po_ref or None, json.dumps(ext, ensure_ascii=False), match_status, json.dumps(match_detail, ensure_ascii=False), json.dumps(merged_reasons), invoice_id),
+        )
+        conn.execute(
+            "INSERT INTO audit_events (invoice_id, actor, action, reason, new_value_json, schema_version) "
+            "VALUES (%s, %s, 'rematched', %s, %s::jsonb, '2.0.0')",
+            (invoice_id, str(user["sub"]), f"Re-matched with PO {po_ref or 'none'}", json.dumps({"match_status": match_status, "reason_codes": merged_reasons})),
+        )
+        conn.commit()
+    return {"invoice_id": invoice_id, "version": body.expected_version + 1, "match_status": match_status, "reason_codes": merged_reasons}

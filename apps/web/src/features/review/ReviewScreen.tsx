@@ -1,16 +1,20 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   AuthSession,
   InvoiceDetail,
+  LineItemEdit,
   approveInvoice,
   createErpDraft,
   downloadExport,
   fetchInvoiceDetail,
   formatVnd,
   rejectInvoice,
+  rematchInvoice,
   saveCorrections,
 } from "../../api";
 import { MATCH_VI, STATUS_VI, formatAmountInput, prettyFormatXml, stripAmountFormatting, translateReason, valuesEqual, visibleWarningCodes } from "../../labels";
+import { LineItemsEditor } from "./LineItemsEditor";
+import { PoMatchTab } from "./PoMatchTab";
 
 interface Props {
   session: AuthSession;
@@ -39,9 +43,25 @@ function statusTagClass(st: string): string {
   return "status-tag tag-neutral";
 }
 
+function toLineEdits(raw: Array<Record<string, { raw?: string; normalized?: string | number | null }>>): LineItemEdit[] {
+  return raw.map((ln, idx) => ({
+    row_id: String(ln.row_id ?? idx + 1),
+    sku: String(ln.sku?.normalized ?? ""),
+    description: String(ln.description?.normalized ?? ""),
+    uom: String(ln.uom?.normalized ?? ""),
+    quantity: String(ln.quantity?.normalized ?? "0"),
+    unit_price: String(ln.unit_price?.normalized ?? "0"),
+    line_amount: String(ln.line_amount?.normalized ?? "0"),
+    vat_rate: String(ln.vat_rate?.normalized ?? "0"),
+  }));
+}
+
 export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [lineDraft, setLineDraft] = useState<LineItemEdit[]>([]);
+  const [linesDirty, setLinesDirty] = useState(false);
+  const [editingLines, setEditingLines] = useState(false);
   const [tab, setTab] = useState<"info" | "po" | "history">("info");
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -83,6 +103,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       next[f.key] = MONEY_KEYS.has(f.key) ? formatAmountInput(raw) : raw;
     }
     setDraft(next);
+    setLineDraft(toLineEdits(data.invoice.extracted_json?.line_items ?? []));
+    setLinesDirty(false);
     await loadPage(data.invoice.route, targetPage);
   }
 
@@ -101,30 +123,33 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const inv = detail.invoice;
   const evJson = inv.evidence_json ?? {};
   const origJson = inv.original_extracted_json ?? {};
-  const lineItems = inv.extracted_json?.line_items ?? [];
   const matchLines = inv.match_json?.lines ?? [];
   const warnCodes = visibleWarningCodes(inv.reason_codes);
   const locked = inv.status === "draft_created";
   const pageCount = inv.page_count ?? 1;
   const hasPoWarn = inv.match_status === "exception" || inv.match_status === "po_not_found" || inv.match_status === "missing_po";
-  const bannerText = hasPoWarn
-    ? (MATCH_VI[inv.match_status] ?? inv.match_status)
-    : warnCodes.length > 0
-      ? translateReason(warnCodes[0])
-      : "";
+  const bannerText = hasPoWarn ? (MATCH_VI[inv.match_status] ?? inv.match_status) : warnCodes.length > 0 ? translateReason(warnCodes[0]) : "";
+  const scale = inv.preview_scale ?? 1.0;
 
-  const boxes = FIELDS.map((f) => {
+  const boxes: Array<{ key: string; x: number; y: number; w: number; h: number }> = [];
+  for (const f of FIELDS) {
     const ind = evJson[f.key];
     const ext = (inv.extracted_json ?? {})[f.key] as { evidence?: { page?: number | null; polygon?: number[][] | null } } | undefined;
     const poly = ind?.polygon ?? ext?.evidence?.polygon;
     const pno = ind?.page ?? ext?.evidence?.page ?? 1;
-    if (!poly || poly.length !== 4 || pno !== pageNum) return null;
-    const xs = poly.map((p) => Number(p[0]));
-    const ys = poly.map((p) => Number(p[1]));
-    const scale = inv.preview_scale ?? 1.0;
-    return { key: f.key, label: f.label, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale };
-  }).filter((b): b is { key: string; label: string; x: number; y: number; w: number; h: number } => b !== null);
-
+    if (poly && poly.length === 4 && pno === pageNum) {
+      const xs = poly.map((p) => Number(p[0]));
+      const ys = poly.map((p) => Number(p[1]));
+      boxes.push({ key: f.key, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
+    }
+  }
+  for (const [evKey, ind] of Object.entries(evJson)) {
+    if (!evKey.startsWith("line.") || !ind.polygon || ind.polygon.length !== 4 || (ind.page ?? 1) !== pageNum) continue;
+    const groupKey = evKey.split(".").slice(0, 2).join(".");
+    const xs = ind.polygon.map((p) => Number(p[0]));
+    const ys = ind.polygon.map((p) => Number(p[1]));
+    boxes.push({ key: groupKey, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
+  }
   const visibleBoxes = activeField ? boxes.filter((b) => b.key === activeField) : [];
 
   function buildPayload(): Record<string, string | null> {
@@ -169,14 +194,13 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       <div className="breadcrumb">
         <button onClick={onBack}>Hóa đơn</button> <span>/</span> <strong>{inv.document_id}</strong>
       </div>
-
       <div className="page-head">
         <div className="page-title-row">
           <h1 className="page-title">Kiểm tra hóa đơn</h1>
           <span className={statusTagClass(inv.status)}>{STATUS_VI[inv.status] ?? inv.status}</span>
         </div>
         <div className="btn-group">
-          <button className="btn" disabled={busy || locked || reason.trim().length < 3} onClick={() => void runAction(() => saveCorrections(session.access_token, inv.id, inv.version, reason.trim(), buildPayload()), "Đã lưu bản nháp")}>
+          <button className="btn" disabled={busy || locked || reason.trim().length < 3} onClick={() => void runAction(() => saveCorrections(session.access_token, inv.id, inv.version, reason.trim(), buildPayload(), linesDirty ? lineDraft : undefined), "Đã lưu bản nháp")}>
             Lưu nháp
           </button>
           {session.role === "approver" && (
@@ -242,10 +266,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                 <img src={previewUrl} alt={inv.filename} onLoad={(e) => setImgSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} style={{ width: "100%", height: "auto", display: "block" }} />
                 {imgSize.w > 0 && visibleBoxes.length > 0 && (
                   <svg viewBox={`0 0 ${imgSize.w} ${imgSize.h}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
-                    {visibleBoxes.map((b) => (
-                      <g key={b.key}>
-                        <rect x={b.x} y={b.y} width={Math.max(8, b.w)} height={Math.max(8, b.h)} fill="rgba(30, 58, 95, 0.14)" stroke="#1e3a5f" strokeWidth={3.5} rx="3" />
-                      </g>
+                    {visibleBoxes.map((b, i) => (
+                      <rect key={`${b.key}-${i}`} x={b.x} y={b.y} width={Math.max(8, b.w)} height={Math.max(8, b.h)} fill="rgba(30, 58, 95, 0.14)" stroke="#1e3a5f" strokeWidth={3.5} rx="3" />
                     ))}
                   </svg>
                 )}
@@ -276,9 +298,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                   return (
                     <div className={`form-row${f.full ? " form-row-full" : ""}`} key={f.key}>
                       <div className="form-label-head">
-                        <label htmlFor={`fld-${f.key}`}>
-                          {f.label}{f.required && <span className="req-star">*</span>}
-                        </label>
+                        <label htmlFor={`fld-${f.key}`}>{f.label}{f.required && <span className="req-star">*</span>}</label>
                         {unverified && <span className="label-flag">Chưa đối chiếu</span>}
                       </div>
                       <input
@@ -300,40 +320,19 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                 </div>
               </div>
 
-              <h3 className="section-sub">Hàng hóa, dịch vụ ({lineItems.length})</h3>
-              <div className="table-scroll" style={{ border: "1px solid #e2e8f0", borderRadius: 5 }}>
-                <table className="ledger-table">
-                  <thead>
-                    <tr>
-                      <th>STT</th>
-                      <th>Tên hàng hóa</th>
-                      <th>ĐVT</th>
-                      <th className="num">SL</th>
-                      <th className="num">Đơn giá</th>
-                      <th className="num">Thuế</th>
-                      <th className="num">Thành tiền</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {lineItems.length === 0 ? (
-                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 18, color: "#64748b" }}>Chưa có dòng hàng hóa.</td></tr>
-                    ) : lineItems.map((ln, i) => (
-                      <tr key={i}>
-                        <td style={{ fontVariantNumeric: "tabular-nums" }}>{String(ln.row_id ?? i + 1)}</td>
-                        <td className="desc-cell">
-                          <div>{String(ln.description?.normalized ?? "—")}</div>
-                          {ln.sku?.normalized ? <div className="sku-inline">{String(ln.sku.normalized)}</div> : null}
-                        </td>
-                        <td>{String(ln.uom?.normalized ?? "—")}</td>
-                        <td className="num">{String(ln.quantity?.normalized ?? "—")}</td>
-                        <td className="num">{formatVnd(ln.unit_price?.normalized)}</td>
-                        <td className="num">{ln.vat_rate?.normalized != null ? `${Math.round(Number(ln.vat_rate.normalized) * 100)}%` : "—"}</td>
-                        <td className="num">{formatVnd(ln.line_amount?.normalized)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <LineItemsEditor
+                items={lineDraft}
+                locked={locked}
+                editing={editingLines}
+                activeLineKey={activeField}
+                subtotalRaw={draft.subtotal_amount ?? "0"}
+                taxRaw={draft.total_tax_amount ?? "0"}
+                totalRaw={draft.total_amount ?? "0"}
+                onToggleEdit={() => setEditingLines((v) => !v)}
+                onChange={(next) => { setLineDraft(next); setLinesDirty(true); }}
+                onSelectLine={(rid) => setActiveField(`line.${rid}`)}
+                onRecalcTotals={(sub, tax, tot) => setDraft({ ...draft, subtotal_amount: formatAmountInput(sub), total_tax_amount: formatAmountInput(tax), total_amount: formatAmountInput(tot) })}
+              />
 
               {bannerText && (
                 <div className="warn-banner">
@@ -343,14 +342,14 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               )}
 
               <div className="totals-box">
-                <div className="total-line"><span>Cộng tiền hàng (chưa thuế)</span><span>{formatVnd(inv.subtotal_amount)}</span></div>
-                <div className="total-line"><span>Thuế GTGT</span><span>{formatVnd(inv.total_tax_amount)}</span></div>
-                <div className="total-line total-grand"><span>Tổng tiền thanh toán</span><span>{formatVnd(inv.total_amount)}</span></div>
+                <div className="total-line"><span>Cộng tiền hàng (chưa thuế)</span><span>{formatVnd(stripAmountFormatting(draft.subtotal_amount ?? ""))}</span></div>
+                <div className="total-line"><span>Thuế GTGT</span><span>{formatVnd(stripAmountFormatting(draft.total_tax_amount ?? ""))}</span></div>
+                <div className="total-line total-grand"><span>Tổng tiền thanh toán</span><span>{formatVnd(stripAmountFormatting(draft.total_amount ?? ""))}</span></div>
               </div>
 
               <div className="sub-actions">
                 <span style={{ fontSize: 12, color: "#64748b" }}>
-                  {inv.erp_draft_id ? `Nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản v${inv.version}`}
+                  {inv.erp_draft_id ? `Nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản v${inv.version}${linesDirty ? " (chưa lưu dòng hàng)" : ""}`}
                 </span>
                 <div className="btn-group">
                   <button className="btn btn-sm" onClick={() => downloadExport(session.access_token, inv.id, "json", inv.document_id)}>Xuất JSON</button>
@@ -361,45 +360,17 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           )}
 
           {tab === "po" && (
-            <div className="tab-body">
-              <div className="page-title-row" style={{ marginBottom: 10 }}>
-                <strong>Kết quả đối soát ba chiều</strong>
-                <span className="state-dot">
-                  <span className={inv.match_status === "matched" || inv.match_status === "partial_receipt_ok" ? "dot dot-ok" : "dot dot-warn"} />
-                  {MATCH_VI[inv.match_status] ?? inv.match_status}
-                </span>
-              </div>
-              <div className="table-scroll" style={{ border: "1px solid #e2e8f0", borderRadius: 5 }}>
-                <table className="ledger-table">
-                  <thead>
-                    <tr><th>Dòng</th><th>Mã hàng</th><th className="num">SL đủ ĐK</th><th className="num">SL HĐ</th><th className="num">Lệch SL</th><th className="num">Lệch giá</th><th>Kết quả</th></tr>
-                  </thead>
-                  <tbody>
-                    {matchLines.length === 0 ? (
-                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 20, color: "#64748b" }}>Chưa có dữ liệu đối soát đơn mua hàng cho hóa đơn này.</td></tr>
-                    ) : matchLines.map((ml, i) => (
-                      <tr key={i}>
-                        <td>{ml.invoice_line_id}</td>
-                        <td>{ml.matched_sku ?? "—"}</td>
-                        <td className="num">{ml.eligible_qty}</td>
-                        <td className="num">{ml.billed_qty}</td>
-                        <td className="num">{ml.qty_variance}</td>
-                        <td className="num">{formatVnd(ml.price_variance)}</td>
-                        <td title={ml.reason_codes.join(", ")}>{ml.reason_codes.map(translateReason).join("; ")}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {warnCodes.length > 0 && (
-                <div style={{ marginTop: 12 }}>
-                  <div className="cell-sub" style={{ fontWeight: 600, marginBottom: 6 }}>Ghi nhận kiểm soát</div>
-                  <ul className="audit-list">
-                    {warnCodes.map((c) => <li key={c} title={c}>{translateReason(c)}</li>)}
-                  </ul>
-                </div>
-              )}
-            </div>
+            <PoMatchTab
+              token={session.access_token}
+              sellerTaxId={inv.seller_tax_id}
+              currentPo={inv.po_reference}
+              matchStatus={inv.match_status}
+              matchLines={matchLines}
+              warnCodes={warnCodes}
+              locked={locked}
+              busy={busy}
+              onRematch={(poRef) => void runAction(async () => { const r = await rematchInvoice(session.access_token, inv.id, inv.version, poRef); return `Đã đối soát lại: ${MATCH_VI[r.match_status] ?? r.match_status}`; }, "Đã đối soát lại.")}
+            />
           )}
 
           {tab === "history" && (

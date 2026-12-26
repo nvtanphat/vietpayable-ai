@@ -12,10 +12,31 @@ class LoginRequest(BaseModel):
     password: str = Field(min_length=6, max_length=128)
 
 
+class LineItemEditIn(BaseModel):
+    row_id: str = Field(min_length=1, max_length=16)
+    sku: str = Field(default="", max_length=64)
+    description: str = Field(default="", max_length=500)
+    uom: str = Field(default="", max_length=32)
+    quantity: str = Field(default="0", max_length=32)
+    unit_price: str = Field(default="0", max_length=32)
+    line_amount: str = Field(default="0", max_length=32)
+    vat_rate: str = Field(default="0", max_length=16)
+
+
 class FieldCorrectionRequest(BaseModel):
     expected_version: int
     reason: str = Field(min_length=3, max_length=500)
     updates: dict[str, str | None]
+    line_items: list[LineItemEditIn] | None = None
+
+
+class RematchRequest(BaseModel):
+    expected_version: int
+    po_reference: str | None = Field(default=None, max_length=64)
+
+
+class BatchExportRequest(BaseModel):
+    invoice_ids: list[int] = Field(min_length=1, max_length=200)
 
 
 class ApproveRequest(BaseModel):

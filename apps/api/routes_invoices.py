@@ -10,6 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from apps.api.auth import get_settings, require_user
+from apps.api.invoice_helpers import merge_line_item_edits, resolve_sort_sql
 from apps.api.schemas import FieldCorrectionRequest
 from domain.config import RuntimeSettings, load_yaml
 from integrations.storage import DocumentStorage
@@ -51,10 +52,16 @@ def list_invoices(
     status: str | None = None,
     route: str | None = None,
     exception: str | None = None,
+    sort: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
     user: dict[str, Any] = Depends(require_user),
     settings: RuntimeSettings = Depends(get_settings),
 ) -> list[dict[str, Any]]:
     _ = user
+    safe_limit = max(1, min(200, limit))
+    safe_offset = max(0, offset)
+    order_sql = resolve_sort_sql(sort)
     clauses: list[str] = []
     params: list[Any] = []
     if q and q.strip():
@@ -78,8 +85,9 @@ def list_invoices(
         "SELECT id, document_id, filename, route, status, version, invoice_number, "
         "seller_tax_id, seller_name, po_reference, total_amount, auto_ready, match_status, "
         "reliability_score, reliability_kind, reason_codes_json AS reason_codes, "
-        f"erp_draft_id, created_at FROM invoices {where} ORDER BY id DESC LIMIT 200"
+        f"erp_draft_id, created_at FROM invoices {where} ORDER BY {order_sql} LIMIT %s OFFSET %s"
     )
+    params.extend([safe_limit, safe_offset])
     with get_conn(settings) as conn:
         rows = conn.execute(sql, params).fetchall()
     return [_row_to_dict(r) for r in rows]
@@ -202,15 +210,26 @@ def correct_fields(
         if str(cur["status"]) == "draft_created":
             raise HTTPException(status_code=409, detail="Cannot edit fields after ERPNext draft is created")
         old_vals = {k: str(cur[k]) if cur[k] is not None else None for k in body.updates}
-        sets = ", ".join(f"{k} = %s" for k in body.updates)
+        new_vals: dict[str, Any] = dict(body.updates)
+        set_parts = [f"{k} = %s" for k in body.updates]
         params: list[Any] = [body.updates[k] for k in body.updates]
+        if body.line_items is not None:
+            cur_ext = dict(cur["extracted_json"] or {})
+            old_lines = list(cur_ext.get("line_items") or [])
+            merged_lines, prev_lines = merge_line_item_edits(old_lines, body.line_items)
+            cur_ext["line_items"] = merged_lines
+            set_parts.append("extracted_json = %s::jsonb")
+            params.append(json.dumps(cur_ext, ensure_ascii=False))
+            old_vals["line_items_count"] = str(len(prev_lines))
+            new_vals["line_items_count"] = str(len(merged_lines))
+        set_sql = ", ".join(set_parts) + (", " if set_parts else "")
         params.append(invoice_id)
         # original_extracted_json stays untouched so original AI prediction vs human edit remain separated.
-        conn.execute(f"UPDATE invoices SET {sets}, status = 'needs_review', version = version + 1, updated_at = NOW() WHERE id = %s", params)
+        conn.execute(f"UPDATE invoices SET {set_sql}status = 'needs_review', version = version + 1, updated_at = NOW() WHERE id = %s", params)
         conn.execute(
             "INSERT INTO audit_events (invoice_id, actor, action, reason, old_value_json, new_value_json, schema_version) "
             "VALUES (%s, %s, 'user_corrected', %s, %s::jsonb, %s::jsonb, '2.0.0')",
-            (invoice_id, str(user["sub"]), body.reason, json.dumps(old_vals), json.dumps(body.updates)),
+            (invoice_id, str(user["sub"]), body.reason, json.dumps(old_vals), json.dumps(new_vals)),
         )
         conn.commit()
     return {"invoice_id": invoice_id, "version": body.expected_version + 1, "status": "needs_review"}

@@ -1,116 +1,25 @@
-export interface InvoiceRow {
-  id: number;
-  document_id: string;
-  filename: string;
-  route: string;
-  status: string;
-  version: number;
-  invoice_number: string | null;
-  seller_tax_id: string | null;
-  seller_name: string | null;
-  po_reference: string | null;
-  total_amount: string | null;
-  auto_ready: boolean;
-  match_status: string;
-  reliability_score: number | null;
-  reliability_kind: string | null;
-  reason_codes: string[];
-  erp_draft_id: string | null;
-  created_at: string;
-}
+import type {
+  AuthSession,
+  GoodsReceiptRow,
+  InvoiceDetail,
+  InvoiceQuery,
+  InvoiceRow,
+  LineItemEdit,
+  PurchaseOrderRow,
+} from "./types";
 
-export interface InvoiceQuery {
-  q?: string;
-  status?: string;
-  route?: string;
-  exception?: string;
-}
-
-export interface EvidenceEntry {
-  field: string;
-  status: string;
-  supported: boolean;
-  source_kind: string;
-  page: number | null;
-  polygon: number[][] | null;
-  xml_path: string | null;
-  token_ids: string[];
-  confidence: number | null;
-  reason: string;
-}
-
-export interface MatchLineDetail {
-  invoice_line_id: string;
-  po_line_id: string | null;
-  matched_sku: string | null;
-  eligible_qty: string;
-  billed_qty: string;
-  qty_variance: string;
-  price_variance: string;
-  reason_codes: string[];
-}
-
-export interface AuditEvent {
-  id: number;
-  actor: string;
-  action: string;
-  reason: string | null;
-  old_value_json: Record<string, unknown> | null;
-  new_value_json: Record<string, unknown> | null;
-  created_at: string;
-}
-
-export interface InvoiceDetail {
-  invoice: InvoiceRow & {
-    invoice_series: string | null;
-    invoice_date: string | null;
-    buyer_tax_id: string | null;
-    currency: string;
-    subtotal_amount: string | null;
-    total_tax_amount: string | null;
-    calibration_prob: number | null;
-    rejected_by: string | null;
-    rejected_at: string | null;
-    rejection_reason: string | null;
-    page_count?: number;
-    preview_scale?: number;
-    evidence_json?: Record<string, EvidenceEntry>;
-    original_extracted_json?: Record<string, { raw?: string; normalized?: string | number | null }>;
-    match_json?: {
-      status?: string;
-      po_numbers?: string[];
-      po_lines_found?: number;
-      gr_lines_found?: number;
-      reason_codes?: string[];
-      lines?: MatchLineDetail[];
-    };
-    extracted_json: {
-      line_items?: Array<Record<string, { raw?: string; normalized?: string | number | null }>>;
-      [key: string]: unknown;
-    };
-  };
-  audit_events: AuditEvent[];
-}
-
-export interface AuthSession {
-  access_token: string;
-  username: string;
-  role: "reviewer" | "approver";
-}
-
-export interface PurchaseOrderRow {
-  id: number;
-  po_number: string;
-  po_line_id: string;
-  supplier_tax_id: string;
-  supplier_name: string;
-  sku: string;
-  uom: string;
-  ordered_qty: string;
-  unit_price: string;
-  already_billed_qty: string;
-  created_at: string;
-}
+export type {
+  AuditEvent,
+  AuthSession,
+  EvidenceEntry,
+  GoodsReceiptRow,
+  InvoiceDetail,
+  InvoiceQuery,
+  InvoiceRow,
+  LineItemEdit,
+  MatchLineDetail,
+  PurchaseOrderRow,
+} from "./types";
 
 export function formatVnd(raw: string | number | null | undefined): string {
   if (raw === null || raw === undefined || String(raw).trim() === "") return "—";
@@ -122,24 +31,11 @@ export function formatVnd(raw: string | number | null | undefined): string {
   return `${neg ? "-" : ""}${grouped} ₫`;
 }
 
-export async function fetchPurchaseOrders(token: string): Promise<PurchaseOrderRow[]> {
-  const resp = await fetch("/api/procurement/pos", { headers: authHeaders(token) });
-  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được đơn mua hàng"));
-  return resp.json();
-}
-
-export async function fetchReasonCodes(): Promise<string[]> {
-  const resp = await fetch("/api/health");
-  if (!resp.ok) return [];
-  const data = (await resp.json()) as { extra?: { reason_codes?: string[] } };
-  return Array.isArray(data.extra?.reason_codes) ? data.extra.reason_codes : [];
-}
-
 function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }
 
-async function readErrorMessage(resp: Response, fallback = "Request failed"): Promise<string> {
+async function readErrorMessage(resp: Response, fallback = "Yêu cầu thất bại"): Promise<string> {
   const raw = await resp.text();
   if (!raw) return fallback;
   try {
@@ -151,13 +47,20 @@ async function readErrorMessage(resp: Response, fallback = "Request failed"): Pr
   return raw;
 }
 
+export async function fetchReasonCodes(): Promise<string[]> {
+  const resp = await fetch("/api/health");
+  if (!resp.ok) return [];
+  const data = (await resp.json()) as { extra?: { reason_codes?: string[] } };
+  return Array.isArray(data.extra?.reason_codes) ? data.extra.reason_codes : [];
+}
+
 export async function loginUser(username: string, password: string): Promise<AuthSession> {
   const resp = await fetch("/api/auth/login", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ username, password }),
   });
-  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Sign-in failed"));
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Đăng nhập thất bại"));
   return resp.json();
 }
 
@@ -167,9 +70,31 @@ export async function fetchInvoices(token: string, query: InvoiceQuery = {}): Pr
   if (query.status) qs.set("status", query.status);
   if (query.route) qs.set("route", query.route);
   if (query.exception) qs.set("exception", query.exception);
+  if (query.sort) qs.set("sort", query.sort);
+  if (query.limit) qs.set("limit", String(query.limit));
+  if (query.offset !== undefined && query.offset > 0) qs.set("offset", String(query.offset));
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const resp = await fetch(`/api/invoices${suffix}`, { headers: authHeaders(token) });
-  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Failed to load invoices"));
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được danh sách hóa đơn"));
+  return resp.json();
+}
+
+export async function fetchPurchaseOrders(token: string, q = "", supplierTaxId = ""): Promise<PurchaseOrderRow[]> {
+  const qs = new URLSearchParams();
+  if (q.trim()) qs.set("q", q.trim());
+  if (supplierTaxId.trim()) qs.set("supplier_tax_id", supplierTaxId.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/procurement/pos${suffix}`, { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được đơn mua hàng"));
+  return resp.json();
+}
+
+export async function fetchGoodsReceipts(token: string, q = ""): Promise<GoodsReceiptRow[]> {
+  const qs = new URLSearchParams();
+  if (q.trim()) qs.set("q", q.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/procurement/grs${suffix}`, { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được phiếu nhập kho"));
   return resp.json();
 }
 
@@ -183,7 +108,7 @@ export async function uploadInvoiceFile(token: string, file: File): Promise<{ id
 
 export async function fetchInvoiceDetail(token: string, id: number): Promise<InvoiceDetail> {
   const resp = await fetch(`/api/invoices/${id}`, { headers: authHeaders(token) });
-  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Failed to load invoice details"));
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được chi tiết hóa đơn"));
   return resp.json();
 }
 
@@ -197,14 +122,32 @@ export async function saveCorrections(
   id: number,
   expectedVersion: number,
   reason: string,
-  updates: Record<string, string | null>
+  updates: Record<string, string | null>,
+  lineItems?: LineItemEdit[]
 ): Promise<void> {
+  const payload: Record<string, unknown> = { expected_version: expectedVersion, reason, updates };
+  if (lineItems) payload.line_items = lineItems;
   const resp = await fetch(`/api/invoices/${id}/fields`, {
     method: "PATCH",
     headers: { ...authHeaders(token), "Content-Type": "application/json" },
-    body: JSON.stringify({ expected_version: expectedVersion, reason, updates }),
+    body: JSON.stringify(payload),
   });
   if (!resp.ok) throw new Error(await readErrorMessage(resp));
+}
+
+export async function rematchInvoice(
+  token: string,
+  id: number,
+  expectedVersion: number,
+  poReference: string | null
+): Promise<{ match_status: string; reason_codes: string[] }> {
+  const resp = await fetch(`/api/invoices/${id}/rematch`, {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ expected_version: expectedVersion, po_reference: poReference }),
+  });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
+  return resp.json();
 }
 
 export async function approveInvoice(token: string, id: number, expectedVersion: number): Promise<void> {
@@ -239,6 +182,22 @@ export async function downloadExport(token: string, id: number, fmt: "json" | "x
   const a = document.createElement("a");
   a.href = url;
   a.download = `${docId}.${fmt}`;
+  a.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function exportInvoicesBatch(token: string, ids: number[]): Promise<void> {
+  const resp = await fetch("/api/invoices/export-batch", {
+    method: "POST",
+    headers: { ...authHeaders(token), "Content-Type": "application/json" },
+    body: JSON.stringify({ invoice_ids: ids }),
+  });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp));
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "vietpayable-bang-ke.xlsx";
   a.click();
   URL.revokeObjectURL(url);
 }
