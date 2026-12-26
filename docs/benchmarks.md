@@ -1,4 +1,6 @@
-# Benchmark Results — VietPayable AI
+# Historical Benchmark Archive — VietPayable AI
+
+> **Superseded notice:** Sections 1+ below record the **pre-hardening** `full_eval_test_merged.json` (`f0942110...`) run before Phase 1 removed ground-truth `annotations.json` evidence reads and added full 7-column / 10-field / 13-canonical metrics. For the **current, leakage-free, fair same-cohort `n=200` comparison** (`pretrained` vs `finetuned` vs `hybrid` vs separate XML deterministic), read [`FINAL_BENCHMARK_REPORT.md`](../FINAL_BENCHMARK_REPORT.md).
 
 Every value below comes directly from executed Kaggle jobs with verified SHA-256 manifests. No mocked or estimated numbers are included. All document-level accuracy metrics are on **synthetic HTML/CSS/SVG Vietnamese VAT invoices (`data-build` v5, `2,651` pages)** and do **not** represent real-world VAT performance.
 

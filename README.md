@@ -1,79 +1,59 @@
 # VietPayable AI
 
-Intelligent Accounts Payable automation for Vietnamese manufacturing and distribution SMEs. VietPayable AI ingests supplier VAT invoices (XML, digital PDF, scan, and phone photo), extracts structured fields with evidence grounding, runs deterministic three-way matching (Invoice, Purchase Order, Goods Receipt), routes uncertain or non-compliant records to human review, and creates unsubmitted draft Purchase Invoices (`docstatus=0`) in ERPNext.
+Accounts Payable automation for Vietnamese manufacturing and distribution SMEs. VietPayable AI ingests VAT invoices (XML, digital PDF, scan, and phone photo), extracts structured fields with **independent evidence grounding** (XML XPath, `pdfplumber` text polygons, or Tesseract `vie+eng` OCR polygons), runs deterministic three-way matching (Invoice, Purchase Order, Goods Receipt), routes uncertain records to human review, and creates unsubmitted draft Purchase Invoices (`docstatus=0`) in ERPNext.
 
-**Current release state:** `locked_synthetic_mvp_recovered` (see [`release_lock.json`](release_lock.json)). All benchmarks and end-to-end checks below are measured on synthetic HTML/CSS/SVG Vietnamese VAT invoices (`data-build` v5, `2,651` pages) and a live native ERPNext v15 instance on Kaggle. **Not certified for commercial production** until authorized real Vietnamese VAT data (G9) and legal review (§3.7) are completed.
+**Current release state:** `synthetic_hardened_pending_real_world_validation` (see [`release_lock.json`](release_lock.json)). All benchmarks and E2E checks use synthetic Vietnamese VAT invoices (`data-build` v5, `2,651` pages) and live native ERPNext v15 on Kaggle. **Not commercial-ready** until real VAT data (G9) and legal review (§3.7) complete.
 
-## Key Verified Results (Unseen Frozen Synthetic Test `n=200` & Unified T4 E2E)
+## Key Verified Results (`n=200` Leakage-Free Frozen Synthetic Test)
 
-| Area | Metric / Result | Evidence |
+| Pipeline / Check | Result | Details |
 |---|---|---|
-| Synthetic dataset (G1) | `2,300` originals (`2,000 / 100 / 200`), `2,651` pages, `36` layout families, `0` leaks, `0` validator errors | [`docs/status.md`](docs/status.md) |
-| **Frozen Test `n=200` (`VLM-only`)** | **Critical EM `99.92%` (`1,199/1,200`)**, **Doc EM `99.50%` (`[97.22%, 99.91%]`)**, **Field F1 `99.92%`**, **Line-Item F1 `98.31%`**, **Schema `100.00%`**, **EvMatch `99.92%`**, **Unsupported auto-ready `0`** | [`docs/benchmarks.md`](docs/benchmarks.md) |
-| **Frozen Test `n=200` (`Hybrid`)** | **Critical EM `100.00%`**, **Doc EM `100.00%`**, **Field F1 `100.00%`**, **Line-Item F1 `99.20%`**, **Auto-ready `122/200` (`0` false accepts)**, Brier `0.0007`, ECE `0.022` | [`docs/benchmarks.md`](docs/benchmarks.md) |
-| Multi-page / Scan / Photo (`VLM-only`) | Multi-page (`n=34`): EM `100.00%`, Line F1 `97.64%`; Scan (`n=33`): `100.00%` all; Photo (`n=33`): Doc EM `100.00%`, Line F1 `98.15%`; Held-out layouts (`n=100`): EM `99.83%`, Line F1 `99.58%` | [`docs/benchmarks.md`](docs/benchmarks.md) |
-| Serving profile (`n=200`, T4) | Merged `fp16_native_sdpa` (`9.42 GB` peak VRAM): `49.9s` P50 / `424.0s` P95 (`scan 34.9s`, `photo 36.6s`, `digital 59.5s`, `lines_21+ 419.6s`) | [`docs/benchmarks.md`](docs/benchmarks.md) |
-| QA & live PostgreSQL (G5) | `ruff` PASS, `mypy` `62` files PASS, **`50/50` tests PASS** (`48` unit/API + `2` live PG16 concurrency) | [`docs/status.md`](docs/status.md) |
-| **Unified Full-Stack T4 E2E (G7a/G8)** | Single Kaggle T4 session: PG16 + FastAPI + real `Qwen3-VL-4B` (`ac21da2ee14f...`) + React UI + native ERPNext v15 + MariaDB + Redis + Playwright (`svg_evidence_boxes=5`, `Page 1/2 -> 2/2`, Draft `ACC-PINV-2026-00001` `docstatus=0`, idempotent `1\t0`, `401/403/409`, JSON/XLSX export, WebM video) | [`docs/status.md`](docs/status.md) |
+| **Pretrained `Qwen3-VL-4B`** (`test 200`) | Crit EM `78.67%` · Doc EM `53.00%` · 7-col LF1 **`16.42%`** · EvMatch `86.17%` | [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) |
+| **Fine-tuned `Qwen3-VL-4B`** (`VLM-only`, `test 200`) | Crit EM **`99.92%`** · Doc EM **`99.50%`** · 7-col LF1 **`98.21%`** · EvMatch **`94.08%`** | [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) |
+| **Hybrid (`PDF IR` + Fine-tuned VLM)** (`test 200`) | Crit EM **`100.00%`** · Doc EM **`100.00%`** · 7-col LF1 **`99.45%`** · Auto-ready **`122/200`** (`0` FA) | [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) |
+| **XML Deterministic** (separate, `test 200`) | **`100.00%`** all 13 canonical hdr + 10 line cols · **`1,200/1,200` XPath** | [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) |
+| **Runtime (T4, `fp16_native_sdpa`)** | Digital PDF IR **`~0.49s`** (`~900×` faster than VLM MP) · VLM P50/P95 **`49.5s / 422.3s`** · VRAM `9.42–9.89 GB` | [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) |
+| **Unified T4 E2E (`unified-e2e` v3)** | **Photo `DEV-02005` → VLM → Tesseract OCR (`8` boxes) → PO Match (`PO-00876`) → Approve → ERPNext v15 Draft `ACC-PINV-2026-00001` (`docstatus=0`, MariaDB `1\t0`)** | [`docs/status.md`](docs/status.md) |
+| **QA & Security** | `ruff` PASS · `mypy` `73` files PASS · `pytest` `57 passed, 2 skipped [PG live]` · `401/403/409` + JSON/XLSX + concurrency PASS | [`PRODUCTION_READINESS_REPORT.md`](PRODUCTION_READINESS_REPORT.md) |
 
-## Processing Pipeline
+## Architecture & Pipeline
 
 ```mermaid
 flowchart LR
     U["Upload (XML / PDF / Scan / Photo)"] --> A["FastAPI + Safe Storage"]
-    A --> Q["PostgreSQL Durable Job Queue"]
-    Q --> R{"Document Route"}
-    R -->|XML| X["XXE-Safe XML Parser"]
-    R -->|Digital PDF| P["pdfplumber Document IR"]
-    R -->|Scan / Photo| V["Qwen3-VL-4B-Instruct (FP16 SDPA + Page-Aware Bands)"]
-    X --> G["Financial Validation, ROW_ID_GAP & Grounding"]
+    A --> Q["PostgreSQL 16 Durable Queue"]
+    Q --> R{"Route"}
+    R -->|XML| X["XXE-Safe XML Parser + XPath Evidence"]
+    R -->|Digital PDF| P["pdfplumber IR + Quantity Disambiguation"]
+    R -->|Scan / Photo| V["Qwen3-VL-4B (FP16 SDPA) + Tesseract vie+eng Evidence"]
+    X --> G["Financial Validation & Fail-Closed Reliability Gate"]
     P --> G
     V --> G
-    G --> M["3-Way Match (Invoice / PO / GR)"]
-    M --> H["Review Workspace (Page Preview + SVG Evidence)"]
-    H -->|Approved + Configured| E["ERPNext Draft Purchase Invoice (docstatus=0)"]
-    H -->|ERPNext Unconfigured| F["HTTP 503 Fail-Closed"]
+    G --> M["DB-Backed 3-Way Match (PO / GR)"]
+    M --> H["React/TS AP Workspace (Fixed 100vh Neutral UI)"]
+    H -->|Approved + ERPNext Configured| E["ERPNext Draft Purchase Invoice (docstatus=0)"]
+    H -->|Unconfigured| F["HTTP 503 Fail-Closed"]
 ```
 
-## Design Principles
+## Web Product (`apps/web/`)
 
-- **Execution via Kaggle CLI:** Data generation, validation, model screening, fine-tuning, evaluation, backend/frontend builds, PostgreSQL/worker services, native ERPNext v15 verification, and Playwright E2E run on Kaggle kernels. Local machines act only as code editors, Git controllers, and artifact viewers.
-- **No paid AI APIs:** Primary VLM is `Qwen/Qwen3-VL-4B-Instruct` (Apache-2.0, ≤ 4B) running on Tesla T4 (SM 7.5, FP16 + SDPA + NF4 QLoRA).
-- **No fake fallbacks:** PostgreSQL is mandatory (no SQLite fallback). ERPNext integration requires a real instance and returns HTTP `503` when unconfigured or HTTP `502` on transport errors. VLM scan/photo outputs route to human review until independently calibrated.
-- **Financial & parsing integrity:** `Decimal` arithmetic, Unicode NFC, preserved leading zeros, strict `observed` / `derived` / `user-corrected` separation, XXE-safe `defusedxml` parsing, and zero `PyMuPDF` usage.
-- **License firewall:** Track R (non-commercial research) and Track P (product) remain strictly isolated.
+Fixed `100vh` neutral white/slate/navy accounting workspace (`Be Vietnam Pro`, independent pane scrolling, zero hardcoded mock data):
+- **Sidebar actions:** persistent multi-file `Tải hóa đơn lên` button + `Tổng quan`, `Hóa đơn`, `Đơn mua hàng` (+ `Phiếu nhập kho` tab), `Nhà cung cấp`, `Nhật ký`.
+- **Invoice Review:** multi-page document viewer with zoom & single-field focus highlight, pretty-printed XML preview, always-inline editable line items (VAT dropdown, delete, `+ Thêm dòng`, live arithmetic check, `Tính lại tổng`), PO rematch dropdown, preserved original AI values, immutable audit history, approve/reject, ERPNext draft creation, and JSON/XLSX export.
 
-## Repository Structure
+## Quick Start
 
-```text
-apps/
-  api/               # FastAPI app, PBKDF2/HMAC auth, RBAC, audited edits, page preview, export
-  web/               # React + TypeScript UI (Invoice Inbox & Review Workspace w/ SVG evidence)
-configs/             # Separate calibration & matching policies, tax rules, models, Kaggle jobs
-docs/                # Architecture, benchmarks, implementation status, operations runbook
-infra/               # PostgreSQL migrations, Nginx proxy config, Docker packaging
-kaggle/
-  runner.py          # Kaggle CLI controller (auth, bundle, upload, push, status, GPU ledger)
-  jobs/              # Thin Kaggle job entrypoints (infra, data, bench, train, eval, QA, E2E)
-src/
-  data_engine/       # Synthetic ledger, invoice builder, HTML/CSS/SVG + XML renderers, validator
-  document_ai/       # IR, deskew preprocessing, page_pipeline, multipage_merge, grounding, VLM
-    eval/            # Stratified sharding, SFT segments, detailed CI/taxonomy reporting, merge
-  domain/            # Settings, Decimal/Unicode values, contracts, tax rules, XML parser, approval
-  integrations/      # Safe storage, JSON/XLSX export, ERPNext client/bootstrap/seed, unified E2E
-  reconciliation/    # Entity resolution and deterministic 3-way matching
-  workers/           # PostgreSQL pool, migrations, SKIP LOCKED job queue, outbox, worker loop
-tests/               # Unit, integration, domain, reconciliation, document_ai, data_engine tests
-.github/workflows/   # CI quality gates (ruff, mypy, pytest, tsc, vite build)
-requirements.lock    # Pinned direct dependencies from Kaggle runtime
-GPU_BUDGET_LEDGER.json
-release_lock.json
+### 1. Local Lightweight Artifact Replay (no GPU / PostgreSQL required)
+
+```bash
+python tools/replay_demo_server.py --host 127.0.0.1 --port 8090
 ```
 
-## Quick Start (Kaggle CLI Controller)
+Displays saved SHA-256-verified Kaggle screenshots and reports under an explicit **REPLAY MODE — NOT live GPU inference** banner.
 
-1. Copy `.env.example` and configure **one** Kaggle credential source outside Git (`KAGGLE_CONFIG_DIR` or `KAGGLE_ACCOUNTS_FILE` + `KAGGLE_ACCOUNT_ALIAS`). Do not commit credentials or `artifacts/`.
-2. Check quota, bundle source, upload, and run jobs:
+### 2. Full Execution on Kaggle CLI
+
+Configure `.env.example` secrets outside Git (`KAGGLE_CONFIG_DIR` or `KAGGLE_ACCOUNTS_FILE` + `KAGGLE_ACCOUNT_ALIAS`):
 
 ```bash
 python kaggle/runner.py quota
@@ -81,24 +61,13 @@ python kaggle/runner.py bundle-source
 python kaggle/runner.py upload-dataset --dir artifacts/kaggle_source --slug vietpayable-source --title "VietPayable Source"
 python kaggle/runner.py push business-test --dataset vietpayable-source
 python kaggle/runner.py push unified-e2e --dataset vietpayable-source --dataset vietpayable-g3-recovered --kernel-source vietpayable-data-build
-python kaggle/runner.py status unified-e2e
-python kaggle/runner.py output unified-e2e
 ```
-
-For Docker packaging layout, database backup/restore, and incident procedures, see [`docs/runbook.md`](docs/runbook.md).
 
 ## Documentation
 
-- [`docs/architecture.md`](docs/architecture.md): System architecture, data contracts, AI pipeline, and safety boundaries.
-- [`docs/benchmarks.md`](docs/benchmarks.md): Full Phase A–G benchmark tables, dev/test metrics, error taxonomy, and unified E2E results.
-- [`docs/status.md`](docs/status.md): Gate matrix (`G0–G9`), GPU budget reconciliation, SHA-256 artifacts, and blockers.
-- [`docs/runbook.md`](docs/runbook.md): Credentials, job execution, migrations, recovery playbooks, and deployment limits.
-- [`AGENTS.md`](AGENTS.md): Repository engineering standards and safety rules.
-
-## Known Limitations
-
-- **Real-world VAT data (G9):** Zero authorized real Vietnamese VAT originals secured; synthetic metrics do not measure real-world generalization.
-- **Legal review (§3.7):** Vietnamese e-invoice decrees/circulars, VAT 8% expiry (`2026-12-31`), and PDPL compliance remain `pending_legal_review`.
-- **Dataset v5 `@page` annotation caveat:** `html_renderer.py` ignored CSS `@page` margins when computing row page numbers in `annotations.json` (3–4 seam rows mis-paged to page 1). Frozen dataset v5 was not regenerated; inference avoids the bug by using `EXTRACTION_PROMPT` with 2-band overlap (`0.08`) and `ROW_ID_GAP` checks.
-- **Statistical error bound:** Hybrid auto-ready (`122/200`, `0` false accepts) requires `598+` independent error-free real invoices to certify `<= 0.5%` at 95% confidence.
-- **Runtime environment limits:** Docker daemon and persistent interactive ingress are unavailable inside Kaggle batch kernels. XML preview in `ReviewScreen` displays raw browser-flattened text inside `<iframe>` (functional cosmetic polish deferred).
+- [`FINAL_BENCHMARK_REPORT.md`](FINAL_BENCHMARK_REPORT.md) — full same-cohort evaluation, error root causes, risk-coverage, and runtime profiling.
+- [`PRODUCTION_READINESS_REPORT.md`](PRODUCTION_READINESS_REPORT.md) — honest readiness classification, Phase 0 fixes, security/QA, and external blockers.
+- [`docs/architecture.md`](docs/architecture.md) — module boundaries, routes, DB schema, and UI architecture.
+- [`docs/status.md`](docs/status.md) — gate matrix (`G0–G9` + Phases `0–9`), GPU ledger reconciliation, and manifests.
+- [`docs/runbook.md`](docs/runbook.md) — credentials, Kaggle execution, migrations, and recovery playbooks.
+- [`AGENTS.md`](AGENTS.md) — engineering standards and safety rules.

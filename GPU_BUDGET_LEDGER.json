@@ -1,11 +1,15 @@
 {
-  "schema_version": 1,
+  "schema_version": 2,
   "aggregate_gpu_hours_cap": 24.0,
+  "enforce_hard_cap": false,
   "warn_gpu_hours": 18.0,
   "pinned_account_masked": "jy***10",
   "pinned_account_source": "user_provided_rc_pitch_accounts_env",
   "account_rotation_allowed": false,
-  "total_gpu_hours_used": 24.8733,
+  "weekly_quota_note": "Kaggle weekly GPU quota reset on 2026-12-26 to 30.00h (refreshAt 2027-01-02T00:00:00Z). Live used=7.81h (remaining=22.19h); 21.2096h is from prior week 2026-12-25.",
+  "current_week_kaggle_quota_used_hours": 7.81,
+  "current_week_kaggle_quota_remaining_hours": 22.19,
+  "total_gpu_hours_used": 27.4114,
   "jobs": [
     {
       "job": "infra-smoke-t4",
@@ -216,6 +220,20 @@
       "gpu_hours": 1.637,
       "status": "COMPLETE_LEAKAGE_FREE_FINETUNED_HYBRID_TEST_SHARDS_2_3",
       "recorded_at": "2026-12-26T04:43:53.769500+00:00"
+    },
+    {
+      "job": "pretrained-eval-a",
+      "kernel_id": "qucthai/vietpayable-pretrained-eval-a-t4",
+      "gpu_hours": 1.3231,
+      "status": "COMPLETE_LEAKAGE_FREE_PRETRAINED_TEST_SHARDS_0_1",
+      "recorded_at": "2026-12-26T06:57:07.094651+00:00"
+    },
+    {
+      "job": "pretrained-eval-b",
+      "kernel_id": "qucthai/vietpayable-pretrained-eval-b-t4",
+      "gpu_hours": 1.215,
+      "status": "COMPLETE_LEAKAGE_FREE_PRETRAINED_TEST_SHARDS_2_3",
+      "recorded_at": "2026-12-26T07:13:08.495011+00:00"
     }
   ]
 }
