@@ -60,7 +60,7 @@ def _verify_api_security_and_workflows(
         "unauth_401": r401 == 401,
         "reviewer_approve_403": r403 == 403,
         "post_draft_edit_409": r409_edit.status_code == 409,
-        "post_draft_retry_409": r409_retry.status_code == 409,
+        "post_draft_retry_409": r409_retry == 409,
         "export_json_ok": exp_json.status_code == 200 and len(exp_json.content) > 100,
         "export_xlsx_ok": exp_xlsx.status_code == 200 and len(exp_xlsx.content) > 500,
         "search_filter_ok": any(int(r["id"]) == photo_id for r in search_hits),
