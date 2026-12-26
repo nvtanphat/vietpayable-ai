@@ -148,8 +148,18 @@ def build_detailed_eval_report(records: list[dict[str, Any]]) -> dict[str, Any]:
                     spatial_ok += 1
 
     vlm_img = [r for r in records if r.get("channel") in ("scan", "photo")]
+    fin_ok = 0
+    for rec in records:
+        from document_ai.multipage_merge import parse_money_tolerant
+
+        sub, tax, tot = (parse_money_tolerant(rec["pred"].get(k)) for k in ("subtotal_amount", "total_tax_amount", "total_amount"))
+        if sub is not None and tax is not None and tot is not None and abs((sub + tax) - tot) <= 1:
+            fin_ok += 1
     return {
         "overall": overall,
+        "schema_validity_rate": overall["schema_validity_rate"],
+        "financial_consistency_rate": round(fin_ok / max(1, n), 4),
+        "cell_accuracy": overall["line_item_extracted_detail"]["cell_accuracy"],
         "doc_em_wilson_95_ci": list(wilson_ci(crit_hits, n)),
         "evidence_spatial_or_xml_coverage": round(spatial_ok / spatial_checked, 4) if spatial_checked else None,
         "error_taxonomy_doc_counts": dict(err_counts.most_common()),

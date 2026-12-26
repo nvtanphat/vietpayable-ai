@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from dataclasses import field as dc_field
 from decimal import Decimal
 from typing import Any
 
@@ -43,7 +44,7 @@ class FieldEvidenceResult:
     page: int | None = None
     polygon: list[list[float]] | None = None
     xml_path: str | None = None
-    token_ids: list[str] = field(default_factory=list)
+    token_ids: list[str] = dc_field(default_factory=list)
     confidence: float | None = None
     reason: str = ""
 

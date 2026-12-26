@@ -115,7 +115,7 @@ def process_one_job(settings: RuntimeSettings, worker_id: str) -> bool:
                 duplicate_detected=is_dup, po_match_ok=po_ok,
                 supported_xml_or_trusted_pdf=bool(out["trusted_det"]),
                 has_blocking_exception=any(f in flags for f in ("UNSUPPORTED_SCHEMA_VERSION", "ARITHMETIC_MISMATCH", "GRAND_TOTAL_MISMATCH")),
-                unsupported_critical_count=int(crit_ev["unsupported"]), doc_quality_score=out["doc_q"],
+                unsupported_critical_count=int(crit_ev["unsupported"] or 0), doc_quality_score=out["doc_q"],
             ))
             all_flags = sorted(set(flags + m_codes + abst.veto_reasons))
             new_status = "ready_for_approval" if abst.auto_ready else "needs_review"

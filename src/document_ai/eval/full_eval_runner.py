@@ -118,7 +118,11 @@ def run_eval_shard(
         math_ok, lines_ok = check_pred_arithmetic(out["parsed"])
         rel = build_reliability_decision(out["parsed"], ev_map, bool(out["schema_valid"]), ocr_conf, doc_q, trusted_det=False, po_match_ok=False, arith_valid=math_ok, line_items_valid=lines_ok)
         trunc = any(bool(c.get("truncated")) for c in out.get("calls", []))
-        stage_ms["load"].append(load_ms); stage_ms["preprocess"].append(prep_ms); stage_ms["ocr"].append(ocr_ms); stage_ms["vlm"].append(vlm_ms); stage_ms["evidence"].append(ev_ms)
+        stage_ms["load"].append(load_ms)
+        stage_ms["preprocess"].append(prep_ms)
+        stage_ms["ocr"].append(ocr_ms)
+        stage_ms["vlm"].append(vlm_ms)
+        stage_ms["evidence"].append(ev_ms)
 
         base_rec: dict[str, Any] = {
             "document_id": row["document_id"], "channel": row["channel"], "stratum": row["stratum"],
