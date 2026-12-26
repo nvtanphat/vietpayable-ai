@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { OverviewSummary, fetchOverview, formatVnd } from "../../api";
-import { MATCH_VI, STATUS_VI } from "../../labels";
+import { STATUS_VI } from "../../labels";
 
 interface Props {
   token: string;
@@ -83,17 +83,16 @@ export function OverviewScreen({ token, onOpenInvoice, onNavigate }: Props) {
           <div className="table-scroll">
             <table className="ledger-table">
               <thead>
-                <tr><th>Chứng từ</th><th>Nhà cung cấp</th><th className="num">Tổng tiền</th><th>Đối soát</th><th>Trạng thái</th></tr>
+                <tr><th>Chứng từ</th><th>Nhà cung cấp</th><th className="num">Tổng tiền</th><th>Trạng thái</th></tr>
               </thead>
               <tbody>
                 {data.recent_invoices.length === 0 ? (
-                  <tr><td colSpan={5} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Chưa có hóa đơn.</td></tr>
+                  <tr><td colSpan={4} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Chưa có hóa đơn.</td></tr>
                 ) : data.recent_invoices.map((r) => (
                   <tr key={r.id} style={{ cursor: "pointer" }} onClick={() => onOpenInvoice(r.id)}>
                     <td className="cell-primary">{r.document_id}</td>
-                    <td><div className="cell-ellipsis" title={r.seller_name ?? ""}>{r.seller_name ?? "—"}</div></td>
+                    <td><div className="cell-ellipsis" style={{ maxWidth: 165 }} title={r.seller_name ?? ""}>{r.seller_name ?? "—"}</div></td>
                     <td className="num">{formatVnd(r.total_amount)}</td>
-                    <td>{MATCH_VI[r.match_status] ?? r.match_status}</td>
                     <td><span className={statusTagClass(r.status)}>{STATUS_VI[r.status] ?? r.status}</span></td>
                   </tr>
                 ))}
