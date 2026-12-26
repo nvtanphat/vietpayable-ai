@@ -136,3 +136,42 @@ export interface GoodsReceiptRow {
   received_qty: string;
   created_at: string;
 }
+
+export interface SupplierRow {
+  tax_id: string;
+  name: string;
+  po_count: number;
+  invoice_count: number;
+  total_invoiced: string;
+}
+
+export interface GlobalAuditRow {
+  id: number;
+  invoice_id: number;
+  document_id: string;
+  actor: string;
+  action: string;
+  reason: string | null;
+  created_at: string;
+}
+
+export interface OverviewSummary {
+  total_invoices: number;
+  total_amount: string;
+  pending_amount: string;
+  po_count: number;
+  gr_count: number;
+  by_status: Record<string, number>;
+  by_match_status: Record<string, number>;
+  recent_invoices: Array<{
+    id: number;
+    document_id: string;
+    seller_name: string | null;
+    invoice_number: string | null;
+    total_amount: string | null;
+    status: string;
+    match_status: string;
+    created_at: string;
+  }>;
+  recent_events: GlobalAuditRow[];
+}

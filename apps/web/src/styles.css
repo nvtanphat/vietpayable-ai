@@ -331,7 +331,32 @@ button, input, select { font: inherit; }
 .login-head p { margin: 3px 0 0; font-size: 13px; color: var(--muted); }
 .login-body { display: flex; flex-direction: column; gap: 14px; }
 
+.side-upload-btn {
+  display: flex; align-items: center; justify-content: center; gap: 7px;
+  width: 100%; margin: 0 0 14px; padding: 8px 10px;
+  background: #1e3a5f; color: #f8fafc; border: 1px solid #33547a; border-radius: 5px;
+  font-size: 12.5px; font-weight: 600; cursor: pointer;
+}
+.side-upload-btn:hover { background: #274a73; }
+.side-upload-btn:disabled { background: #334155; color: #94a3b8; cursor: not-allowed; }
+.overview-grid { display: grid; grid-template-columns: 1.35fr 1fr; gap: 14px; align-items: start; }
+.panel-head {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; border-bottom: 1px solid var(--border); background: var(--surface-sub); font-size: 13px;
+}
+.line-meta-inputs { display: flex; gap: 4px; margin-top: 3px; }
+.line-uom { max-width: 52px; }
+.line-select {
+  width: 100%; padding: 3px 3px; font-size: 11.5px;
+  border: 1px solid var(--border-input); border-radius: 4px; background: var(--surface); color: var(--ink);
+}
+.trash-btn {
+  background: none; border: none; padding: 4px; cursor: pointer;
+  color: var(--muted); border-radius: 4px; display: inline-flex; align-items: center;
+}
+.trash-btn:hover { color: var(--err); background: var(--err-bg); }
 @media (max-width: 1120px) {
+  .overview-grid { grid-template-columns: 1fr; }
   .app-shell { flex-direction: column; }
   .sidebar { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; justify-content: space-between; padding: 10px 14px; flex-wrap: wrap; }
   .sidebar-brand { padding: 0; }

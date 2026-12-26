@@ -7,6 +7,8 @@ import {
   createErpDraft,
   downloadExport,
   fetchInvoiceDetail,
+  fetchPurchaseOrders,
+  fetchSuppliers,
   formatVnd,
   rejectInvoice,
   rematchInvoice,
@@ -61,7 +63,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [lineDraft, setLineDraft] = useState<LineItemEdit[]>([]);
   const [linesDirty, setLinesDirty] = useState(false);
-  const [editingLines, setEditingLines] = useState(false);
+  const [supplierOpts, setSupplierOpts] = useState<string[]>([]);
+  const [poOpts, setPoOpts] = useState<string[]>([]);
   const [tab, setTab] = useState<"info" | "po" | "history">("info");
   const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
@@ -107,6 +110,15 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     setLinesDirty(false);
     await loadPage(data.invoice.route, targetPage);
   }
+
+  useEffect(() => {
+    fetchSuppliers(session.access_token)
+      .then((list) => setSupplierOpts(Array.from(new Set(list.map((s) => s.name).filter(Boolean))).sort()))
+      .catch(() => setSupplierOpts([]));
+    fetchPurchaseOrders(session.access_token)
+      .then((list) => setPoOpts(Array.from(new Set(list.map((p) => p.po_number).filter(Boolean))).sort()))
+      .catch(() => setPoOpts([]));
+  }, [session.access_token]);
 
   useEffect(() => {
     load().catch((e) => setMsg({ kind: "err", text: String(e) }));
@@ -303,6 +315,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                       </div>
                       <input
                         id={`fld-${f.key}`}
+                        list={f.key === "seller_name" ? "vp-supplier-list" : f.key === "po_reference" ? "vp-po-list" : undefined}
                         className={unverified ? "input-warn" : undefined}
                         disabled={locked}
                         value={curStr}
@@ -314,6 +327,8 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                     </div>
                   );
                 })}
+                <datalist id="vp-supplier-list">{supplierOpts.map((s) => <option key={s} value={s} />)}</datalist>
+                <datalist id="vp-po-list">{poOpts.map((p) => <option key={p} value={p} />)}</datalist>
                 <div className="form-row form-row-full">
                   <div className="form-label-head"><label htmlFor="fld-reason">Ghi chú chỉnh sửa</label></div>
                   <input id="fld-reason" disabled={locked} value={reason} placeholder="Nhập lý do khi lưu bản nháp..." onChange={(e) => setReason(e.target.value)} />
@@ -323,12 +338,10 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               <LineItemsEditor
                 items={lineDraft}
                 locked={locked}
-                editing={editingLines}
                 activeLineKey={activeField}
                 subtotalRaw={draft.subtotal_amount ?? "0"}
                 taxRaw={draft.total_tax_amount ?? "0"}
                 totalRaw={draft.total_amount ?? "0"}
-                onToggleEdit={() => setEditingLines((v) => !v)}
                 onChange={(next) => { setLineDraft(next); setLinesDirty(true); }}
                 onSelectLine={(rid) => setActiveField(`line.${rid}`)}
                 onRecalcTotals={(sub, tax, tot) => setDraft({ ...draft, subtotal_amount: formatAmountInput(sub), total_tax_amount: formatAmountInput(tax), total_amount: formatAmountInput(tot) })}

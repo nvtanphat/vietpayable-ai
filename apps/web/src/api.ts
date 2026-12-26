@@ -1,24 +1,30 @@
 import type {
   AuthSession,
+  GlobalAuditRow,
   GoodsReceiptRow,
   InvoiceDetail,
   InvoiceQuery,
   InvoiceRow,
   LineItemEdit,
+  OverviewSummary,
   PurchaseOrderRow,
+  SupplierRow,
 } from "./types";
 
 export type {
   AuditEvent,
   AuthSession,
   EvidenceEntry,
+  GlobalAuditRow,
   GoodsReceiptRow,
   InvoiceDetail,
   InvoiceQuery,
   InvoiceRow,
   LineItemEdit,
   MatchLineDetail,
+  OverviewSummary,
   PurchaseOrderRow,
+  SupplierRow,
 } from "./types";
 
 export function formatVnd(raw: string | number | null | undefined): string {
@@ -95,6 +101,31 @@ export async function fetchGoodsReceipts(token: string, q = ""): Promise<GoodsRe
   const suffix = qs.toString() ? `?${qs.toString()}` : "";
   const resp = await fetch(`/api/procurement/grs${suffix}`, { headers: authHeaders(token) });
   if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được phiếu nhập kho"));
+  return resp.json();
+}
+
+export async function fetchOverview(token: string): Promise<OverviewSummary> {
+  const resp = await fetch("/api/overview", { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được dữ liệu tổng quan"));
+  return resp.json();
+}
+
+export async function fetchSuppliers(token: string, q = ""): Promise<SupplierRow[]> {
+  const qs = new URLSearchParams();
+  if (q.trim()) qs.set("q", q.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/suppliers${suffix}`, { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được danh sách nhà cung cấp"));
+  return resp.json();
+}
+
+export async function fetchAuditLogs(token: string, q = "", action = ""): Promise<GlobalAuditRow[]> {
+  const qs = new URLSearchParams();
+  if (q.trim()) qs.set("q", q.trim());
+  if (action.trim()) qs.set("action", action.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : "";
+  const resp = await fetch(`/api/audit-logs${suffix}`, { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được nhật ký hệ thống"));
   return resp.json();
 }
 
