@@ -34,6 +34,31 @@ _PATTERNS: dict[str, re.Pattern[str]] = {
 _VI_INT_RE = re.compile(r"^\d{1,3}(?:\.\d{3})+$")
 
 
+def _disambiguate_quantity(
+    raw: str | None,
+    unit_price: Decimal | None,
+    discount_amount: Decimal | None,
+    line_amount: Decimal | None,
+) -> Decimal | None:
+    """Resolve ambiguous 3-decimal vs thousand-dot quantities (e.g. '2.500') via row arithmetic."""
+    if not raw:
+        return None
+    cleaned = raw.strip().rstrip("%").strip()
+    if not cleaned:
+        return None
+    if "," not in cleaned and _VI_INT_RE.match(cleaned) and unit_price and line_amount:
+        try:
+            q_en = parse_decimal_locale(cleaned, locale="en")
+            q_vi = parse_decimal_locale(cleaned, locale="vi")
+        except ValueError:
+            return _safe_dec(raw)
+        disc = discount_amount or Decimal("0")
+        err_en = abs((q_en * unit_price - disc) - line_amount)
+        err_vi = abs((q_vi * unit_price - disc) - line_amount)
+        return q_en if err_en <= err_vi else q_vi
+    return _safe_dec(raw)
+
+
 def _safe_dec(raw: str | None) -> Decimal | None:
     if not raw:
         return None
@@ -88,16 +113,34 @@ def extract_from_digital_pdf(pdf_bytes: bytes, document_id: str) -> tuple[Invoic
         disc_raw = row.cells.get("discount_amount")
         amt_raw = row.cells.get("line_amount")
         vat_raw = row.cells.get("vat_rate")
+        price_field = _field_from_match(price_raw, "money", row.tokens, is_money=True)
+        disc_field = _field_from_match(disc_raw, "money", row.tokens, is_money=True)
+        amt_field = _field_from_match(amt_raw, "money", row.tokens, is_money=True)
+        qty_field = _field_from_match(qty_raw, "money", row.tokens, is_money=True)
+        qty_norm = _disambiguate_quantity(
+            qty_raw,
+            price_field.normalized if isinstance(price_field.normalized, Decimal) else None,
+            disc_field.normalized if isinstance(disc_field.normalized, Decimal) else None,
+            amt_field.normalized if isinstance(amt_field.normalized, Decimal) else None,
+        )
+        qty_field = ExtractedField(
+            raw=qty_field.raw,
+            normalized=qty_norm,
+            status=FieldStatus.PRESENT if qty_norm is not None else qty_field.status,
+            provenance=qty_field.provenance,
+            evidence=qty_field.evidence,
+            confidence=qty_field.confidence,
+        )
         line_items.append(LineItemRecord(
             row_id=row.row_id,
             page=row.page,
             sku=_field_from_match(sku_raw, "sku", row.tokens),
             description=ExtractedField(raw=desc_raw, normalized=desc_raw, status=FieldStatus.PRESENT if desc_raw else FieldStatus.MISSING, confidence=0.95),
             uom=ExtractedField(raw=uom_raw, normalized=normalize_uom(uom_raw) if uom_raw else None, status=FieldStatus.PRESENT if uom_raw else FieldStatus.MISSING, confidence=0.95),
-            quantity=_field_from_match(qty_raw, "money", row.tokens, is_money=True),
-            unit_price=_field_from_match(price_raw, "money", row.tokens, is_money=True),
-            discount_amount=_field_from_match(disc_raw, "money", row.tokens, is_money=True),
-            line_amount=_field_from_match(amt_raw, "money", row.tokens, is_money=True),
+            quantity=qty_field,
+            unit_price=price_field,
+            discount_amount=disc_field,
+            line_amount=amt_field,
             vat_rate=_field_from_match(vat_raw, "money", row.tokens, is_money=True),
         ))
 
