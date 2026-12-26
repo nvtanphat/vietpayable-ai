@@ -153,6 +153,9 @@ def get_invoice(
         finally:
             pdf_doc.close()
     inv["page_count"] = page_count
+    from apps.api.routes_invoice_files import PREVIEW_RENDER_SCALE
+
+    inv["preview_scale"] = PREVIEW_RENDER_SCALE if Path(str(inv["filename"])).suffix.lower() == ".pdf" else 1.0
     return {"invoice": inv, "audit_events": [_row_to_dict(e) for e in events]}
 
 

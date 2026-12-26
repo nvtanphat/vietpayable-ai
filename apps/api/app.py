@@ -41,7 +41,10 @@ def create_app() -> FastAPI:
         except Exception as exc:
             db_state = f"unavailable:{type(exc).__name__}"
         erp_ready = bool(cfg.erpnext_base_url and cfg.erpnext_api_key and cfg.erpnext_api_secret)
-        return HealthResponse(status="ok" if db_state == "ok" else "degraded", database=db_state, erpnext_configured=erp_ready)
+        from domain.config import load_yaml
+
+        reason_codes = list(load_yaml("configs/matching_policy.yaml").get("reason_codes", []))
+        return HealthResponse(status="ok" if db_state == "ok" else "degraded", database=db_state, erpnext_configured=erp_ready, extra={"reason_codes": reason_codes})
 
     dist = repo_root() / "apps" / "web" / "dist"
     if dist.is_dir():

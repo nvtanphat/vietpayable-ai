@@ -109,7 +109,7 @@ button, input, select { font: inherit; }
 .pill-neutral { background: #efeee9; color: #404a46; border-color: var(--rule); }
 .pill-sq { border-radius: 4px; }
 
-/* Summary ribbon bar matching mockup */
+/* Summary ribbon bar */
 .summary-ribbon {
   display: flex; align-items: center; flex-wrap: wrap;
   background: var(--surface); border: 1px solid var(--rule); border-radius: 6px;
@@ -206,7 +206,7 @@ button, input, select { font: inherit; }
 .orig-hint { font-size: 11px; color: var(--warn); margin-top: 3px; }
 .section-sub { margin: 18px 0 8px; font-size: 13.5px; font-weight: 700; color: var(--ink); }
 
-/* Amber warning banner matching mockup */
+/* Amber warning banner */
 .warn-banner {
   display: flex; align-items: center; justify-content: space-between; gap: 12px;
   background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 6px;

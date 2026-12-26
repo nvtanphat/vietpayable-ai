@@ -73,6 +73,7 @@ export interface InvoiceDetail {
     rejected_at: string | null;
     rejection_reason: string | null;
     page_count?: number;
+    preview_scale?: number;
     evidence_json?: Record<string, EvidenceEntry>;
     original_extracted_json?: Record<string, { raw?: string; normalized?: string | number | null }>;
     match_json?: {

@@ -66,7 +66,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
   const [tab, setTab] = useState<"info" | "po" | "history">("info");
-  const [reason, setReason] = useState("Đối chiếu theo chứng từ gốc");
+  const [reason, setReason] = useState("");
   const [showReject, setShowReject] = useState(false);
   const [rejectReason, setRejectReason] = useState("");
   const [zoom, setZoom] = useState(100);
@@ -76,7 +76,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [xmlText, setXmlText] = useState<string | null>(null);
   const [pageNum, setPageNum] = useState(1);
   const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
-  const [activeField, setActiveField] = useState<string | null>("invoice_number");
+  const [activeField, setActiveField] = useState<string | null>(null);
 
   async function loadPage(route: string, page: number) {
     const isXml = route === "xml";
@@ -137,7 +137,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     if (!poly || poly.length !== 4 || pno !== pageNum) return null;
     const xs = poly.map((p) => Number(p[0]));
     const ys = poly.map((p) => Number(p[1]));
-    const scale = inv.route === "digital_pdf" ? 1.6 : 1.0;
+    const scale = inv.preview_scale ?? 1.0;
     return { key: f.key, label: f.label, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale };
   }).filter((b): b is { key: string; label: string; x: number; y: number; w: number; h: number } => b !== null);
 
@@ -181,7 +181,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           <span className={statusTone(inv.status)}>{STATUS_VI[inv.status] ?? inv.status}</span>
         </div>
         <div className="btn-group">
-          <button className="btn" disabled={busy || locked} onClick={() => void runAction(() => saveCorrections(session.access_token, inv.id, inv.version, reason, draft), "Đã lưu bản nháp")}>
+          <button className="btn" disabled={busy || locked || reason.trim().length < 3} onClick={() => void runAction(() => saveCorrections(session.access_token, inv.id, inv.version, reason.trim(), draft), "Đã lưu bản nháp")}>
             Lưu nháp
           </button>
           {session.role === "approver" && (
@@ -302,7 +302,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                 })}
                 <div className="form-row">
                   <div className="form-label-head"><label htmlFor="fld-reason">Ghi chú chỉnh sửa</label></div>
-                  <input id="fld-reason" disabled={locked} value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <input id="fld-reason" disabled={locked} value={reason} placeholder="Nhập lý do chỉnh sửa trước khi lưu nháp..." onChange={(e) => setReason(e.target.value)} />
                 </div>
               </div>
 

@@ -15,6 +15,8 @@ from workers.db import get_conn
 
 router = APIRouter(prefix="/api/invoices", tags=["invoice-files"])
 
+PREVIEW_RENDER_SCALE = 1.6
+
 _MEDIA_MAP = {
     ".pdf": "application/pdf",
     ".xml": "application/xml",
@@ -64,7 +66,7 @@ def get_invoice_page_image(
         doc = pdfium.PdfDocument(data)
         try:
             idx = max(0, min(len(doc) - 1, page - 1))
-            pil = doc[idx].render(scale=1.6).to_pil()
+            pil = doc[idx].render(scale=PREVIEW_RENDER_SCALE).to_pil()
         finally:
             doc.close()
         buf = BytesIO()

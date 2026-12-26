@@ -142,11 +142,9 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
           </select>
           <select aria-label="Lọc cảnh báo" value={query.exception ?? ""} onChange={(e) => applyFilter({ exception: e.target.value })}>
             <option value="">Tất cả cảnh báo</option>
-            <option value="DUPLICATE_INVOICE">Hóa đơn trùng</option>
-            <option value="OVERBILLING_QTY">Vượt SL so với PO</option>
-            <option value="PRICE_MISMATCH">Chênh lệch đơn giá</option>
-            <option value="ARITHMETIC_MISMATCH">Sai số cộng tổng</option>
-            <option value="EVIDENCE_UNVERIFIED">Thiếu chứng cứ gốc</option>
+            {Array.from(new Set(rows.flatMap((r) => r.reason_codes ?? []))).sort().map((code) => (
+              <option key={code} value={code}>{code}</option>
+            ))}
           </select>
           <button className="btn" onClick={() => void onRefresh(query)}>Tìm</button>
           <button className="btn" onClick={() => applyFilter({ q: "", status: "", route: "", exception: "" })}>Xóa lọc</button>
