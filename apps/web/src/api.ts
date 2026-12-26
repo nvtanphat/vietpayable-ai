@@ -97,6 +97,36 @@ export interface AuthSession {
   role: "reviewer" | "approver";
 }
 
+export interface PurchaseOrderRow {
+  id: number;
+  po_number: string;
+  po_line_id: string;
+  supplier_tax_id: string;
+  supplier_name: string;
+  sku: string;
+  uom: string;
+  ordered_qty: string;
+  unit_price: string;
+  already_billed_qty: string;
+  created_at: string;
+}
+
+export function formatVnd(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined || String(raw).trim() === "") return "—";
+  const text = String(raw).trim();
+  const neg = text.startsWith("-");
+  const clean = neg ? text.slice(1) : text;
+  const [intPart] = clean.split(".");
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${neg ? "-" : ""}${grouped} ₫`;
+}
+
+export async function fetchPurchaseOrders(token: string): Promise<PurchaseOrderRow[]> {
+  const resp = await fetch("/api/procurement/pos", { headers: authHeaders(token) });
+  if (!resp.ok) throw new Error(await readErrorMessage(resp, "Không tải được đơn mua hàng"));
+  return resp.json();
+}
+
 function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }

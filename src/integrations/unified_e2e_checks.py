@@ -1,4 +1,4 @@
-"""Playwright E2E, search/filter, reject, correction, and real photo-to-ERPNext checks."""
+"""Playwright E2E checks for Vietnamese Enterprise Editorial UI and real photo-to-ERPNext flow."""
 
 from __future__ import annotations
 
@@ -9,15 +9,17 @@ from typing import Any
 
 import httpx
 
+_STATUS_DONE = ("Cần rà soát", "Sẵn sàng duyệt", "Lỗi xử lý", "needs_review", "ready_for_approval", "failed")
+
 
 def _wait_row_done(page: Any, match_text: str, max_iters: int = 150, sleep_s: float = 2.0) -> str:
     for _ in range(max_iters):
         time.sleep(sleep_s)
-        page.click("button:has-text('Refresh')")
+        page.click("button:has-text('Làm mới')")
         row = page.locator("tbody tr", has_text=match_text)
         if row.count() > 0:
             txt = row.first.inner_text()
-            if any(st in txt for st in ("needs_review", "ready_for_approval", "failed")):
+            if any(st in txt for st in _STATUS_DONE):
                 return str(txt.replace("\n", " | ")[:220])
     return "timeout"
 
@@ -45,14 +47,12 @@ def _verify_api_security_and_workflows(
         exp_xlsx = hc.get(f"/api/invoices/{photo_id}/export?fmt=xlsx", headers=ah)
         search_hits = hc.get("/api/invoices?q=0002005&route=photo", headers=ah).json()
 
-        # Verify reject workflow on the bad-total / discrepancy invoice.
         bad_inv = hc.get(f"/api/invoices/{bad_id}", headers=ah).json()["invoice"]
-        rej = hc.post(f"/api/invoices/{bad_id}/reject", headers=ah, json={"expected_version": int(bad_inv["version"]), "reason": "Arithmetic mismatch verified"})
+        rej = hc.post(f"/api/invoices/{bad_id}/reject", headers=ah, json={"expected_version": int(bad_inv["version"]), "reason": "Sai số tổng cộng kiểm tra E2E"})
 
-        # Verify human correction preserves original_extracted_json untouched.
         xml_inv = hc.get(f"/api/invoices/{xml_id}", headers=ah).json()["invoice"]
         orig_num = ((xml_inv.get("original_extracted_json") or {}).get("invoice_number") or {}).get("normalized")
-        corr = hc.patch(f"/api/invoices/{xml_id}/fields", headers=ah, json={"expected_version": int(xml_inv["version"]), "reason": "E2E audit diff check", "updates": {"po_reference": "PO-CORRECTED"}})
+        corr = hc.patch(f"/api/invoices/{xml_id}/fields", headers=ah, json={"expected_version": int(xml_inv["version"]), "reason": "Kiểm tra giữ giá trị gốc", "updates": {"po_reference": "PO-CORRECTED"}})
         xml_after = hc.get(f"/api/invoices/{xml_id}", headers=ah).json()["invoice"]
         orig_kept = ((xml_after.get("original_extracted_json") or {}).get("invoice_number") or {}).get("normalized") == orig_num and xml_after.get("po_reference") == "PO-CORRECTED"
 
@@ -60,7 +60,7 @@ def _verify_api_security_and_workflows(
         "unauth_401": r401 == 401,
         "reviewer_approve_403": r403 == 403,
         "post_draft_edit_409": r409_edit.status_code == 409,
-        "post_draft_retry_409": r409_retry == 409,
+        "post_draft_retry_409": r409_retry.status_code == 409,
         "export_json_ok": exp_json.status_code == 200 and len(exp_json.content) > 100,
         "export_xlsx_ok": exp_xlsx.status_code == 200 and len(exp_xlsx.content) > 500,
         "search_filter_ok": any(int(r["id"]) == photo_id for r in search_hits),
@@ -80,24 +80,23 @@ def run_unified_playwright_flow(
     files: dict[str, Path],
     demo_dir: Path,
 ) -> dict[str, Any]:
-    """Run full browser E2E across XML, Digital PDF, Multipage PDF, Scan, Bad Total, and Photo->ERPNext Draft."""
+    """Verify full Enterprise Editorial AP UI from upload through real photo->ERPNext draft."""
     from playwright.sync_api import sync_playwright
 
     demo_dir.mkdir(parents=True, exist_ok=True)
     checks: dict[str, Any] = {}
     with sync_playwright() as p:
         br = p.chromium.launch(headless=True, args=["--no-sandbox"])
-        ctx = br.new_context(viewport={"width": 1366, "height": 860}, record_video_dir=str(demo_dir))
+        ctx = br.new_context(viewport={"width": 1440, "height": 900}, record_video_dir=str(demo_dir))
         page = ctx.new_page()
         page.goto(base_url, wait_until="networkidle")
         page.fill("#u", user)
         page.fill("#p", pw)
         page.click('button[type="submit"]')
-        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
+        page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
-        # Upload real cases via UI.
         for key, marker, iters in (
-            ("xml", "xml", 25),
+            ("xml", "erp_match.xml", 25),
             ("mp_pdf", "digital_pdf", 30),
             ("bad_xml", "bad_total.xml", 25),
             ("photo_png", "photo", 180),
@@ -109,13 +108,20 @@ def run_unified_playwright_flow(
         page.set_input_files('input[type="file"]', str(files["photo_png"]))
         time.sleep(1.5)
         checks["dup_upload_blocked"] = "Duplicate document" in page.content()
-        page.click("button:has-text('Refresh')")
-        time.sleep(1.0)
+        page.click("button:has-text('Làm mới')")
+        time.sleep(0.8)
         page.screenshot(path=str(demo_dir / "01_invoice_workspace.png"))
 
-        # Multi-page PDF review with independent SVG evidence boxes & page navigation.
-        page.locator("tbody tr", has_text="digital_pdf").first.locator("button:has-text('Review')").click()
-        page.wait_for_selector("text=Page 1 / 2", timeout=15000)
+        # Check real PO tab from sidebar.
+        page.locator("aside button:has-text('Đơn mua hàng')").click()
+        page.wait_for_selector("text=Dữ liệu PO gốc lưu trong PostgreSQL", timeout=10000)
+        page.screenshot(path=str(demo_dir / "02_purchase_orders.png"))
+        page.locator("aside button:has-text('Hóa đơn')").click()
+        page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
+
+        # Multi-page PDF review w/ page navigation & SVG evidence boxes.
+        page.locator("tbody tr", has_text="digital_pdf").first.locator("button:has-text('Kiểm tra')").click()
+        page.wait_for_selector("text=1 / 2", timeout=15000)
         page.wait_for_selector("img[alt]", timeout=15000)
         try:
             page.wait_for_selector("svg rect", timeout=8000)
@@ -123,35 +129,39 @@ def run_unified_playwright_flow(
             checks["svg_wait_timeout_pdf"] = True
         time.sleep(0.8)
         checks["pdf_svg_boxes"] = page.locator("svg rect").count()
-        page.screenshot(path=str(demo_dir / "02_multipage_evidence_p1.png"))
-        page.get_by_role("button", name="Next", exact=True).click()
-        page.wait_for_selector("text=Page 2 / 2", timeout=15000)
-        time.sleep(1.2)
-        page.screenshot(path=str(demo_dir / "03_multipage_p2.png"))
-        page.click("button:has-text('Back to Workspace')")
-        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
+        page.screenshot(path=str(demo_dir / "03_multipage_evidence_p1.png"))
+        page.get_by_role("button", name="Trang sau", exact=True).click()
+        page.wait_for_selector("text=2 / 2", timeout=15000)
+        time.sleep(1.0)
+        page.screenshot(path=str(demo_dir / "04_multipage_p2.png"))
+        page.locator(".breadcrumb button:has-text('Hóa đơn')").click()
+        page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
-        # Formatted XML preview check.
-        page.locator("tbody tr", has_text="erp_match.xml").first.locator("button:has-text('Review')").click()
+        # Formatted XML preview.
+        page.locator("tbody tr", has_text="erp_match.xml").first.locator("button:has-text('Kiểm tra')").click()
         page.wait_for_selector("pre.xml-pre", timeout=15000)
-        page.screenshot(path=str(demo_dir / "04_xml_formatted_review.png"))
-        page.click("button:has-text('Back to Workspace')")
-        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
+        page.screenshot(path=str(demo_dir / "05_xml_formatted_review.png"))
+        page.locator(".breadcrumb button:has-text('Hóa đơn')").click()
+        page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
-        # TRUE PHOTO -> VLM -> OCR EVIDENCE -> PO MATCH -> APPROVE -> REAL ERPNEXT DRAFT!
-        page.locator("tbody tr", has_text="photo").first.locator("button:has-text('Review')").click()
-        page.wait_for_selector("text=Invoice Review:", timeout=15000)
+        # TRUE PHOTO -> VLM -> TESSERACT OCR EVIDENCE -> PO MATCH -> APPROVE -> REAL ERPNEXT DRAFT!
+        page.locator("tbody tr", has_text="photo").first.locator("button:has-text('Kiểm tra')").click()
+        page.wait_for_selector("text=Kiểm tra hóa đơn", timeout=15000)
         page.wait_for_selector("img[alt]", timeout=15000)
         time.sleep(1.0)
         checks["photo_svg_ocr_boxes"] = page.locator("svg rect").count()
-        page.screenshot(path=str(demo_dir / "05_photo_vlm_ocr_match.png"))
-        page.click("button:has-text('Approve invoice')")
-        page.wait_for_selector("text=Invoice approved.", timeout=15000)
-        page.click("button:has-text('Create ERPNext Draft')")
-        page.wait_for_selector("text=ERPNext Draft created:", timeout=45000)
-        time.sleep(1.0)
-        page.screenshot(path=str(demo_dir / "06_photo_to_erpnext_draft.png"))
-        checks["photo_erp_draft_ui_created"] = "ERPNext Draft created:" in page.content()
+        page.screenshot(path=str(demo_dir / "06_photo_vlm_ocr_match.png"))
+        page.get_by_role("tab", name="Đối soát PO").click()
+        time.sleep(0.6)
+        page.screenshot(path=str(demo_dir / "07_photo_po_matching_tab.png"))
+        page.get_by_role("tab", name="Thông tin hóa đơn").click()
+        page.click("button:has-text('Duyệt hóa đơn')")
+        page.wait_for_selector("text=Đã duyệt hóa đơn.", timeout=15000)
+        page.click("button:has-text('Tạo nháp ERPNext')")
+        page.wait_for_selector("text=Đã tạo nháp ERPNext:", timeout=45000)
+        time.sleep(0.8)
+        page.screenshot(path=str(demo_dir / "08_photo_to_erpnext_draft.png"))
+        checks["photo_erp_draft_ui_created"] = "Đã tạo nháp ERPNext:" in page.content()
         checks["video_path"] = str(page.video.path()) if page.video else None
         ctx.close()
         br.close()
