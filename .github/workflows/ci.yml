@@ -17,10 +17,28 @@ jobs:
         run: pip install -e ".[api,data,dev]"
       - name: Ruff lint
         run: ruff check src apps tests
+      - name: Ruff format check
+        run: ruff format --check src/document_ai/metrics.py src/document_ai/metrics_schema.py src/document_ai/evidence_audit.py src/document_ai/ocr_evidence.py src/document_ai/calibration.py
       - name: Mypy type check
         run: mypy --explicit-package-bases src apps/api
-      - name: Unit tests
+      - name: Unit & negative leakage tests
         run: pytest -v
+      - name: Secret & forbidden import scan
+        run: |
+          python -c "
+          import pathlib, re, sys
+          bad = []
+          pats = [re.compile(r'AKIA[0-9A-Z]{16}'), re.compile(r'sk-[A-Za-z0-9]{20,}'), re.compile(r'^\s*(?:import|from)\s+(?:fitz|reportlab)\b', re.M)]
+          for d in ('src', 'apps', 'configs', 'tests'):
+              for p in pathlib.Path(d).rglob('*'):
+                  if p.is_file() and p.suffix in {'.py', '.ts', '.tsx', '.yaml', '.json'}:
+                      t = p.read_text(encoding='utf-8', errors='replace')
+                      for pat in pats:
+                          if pat.search(t):
+                              bad.append((str(p), pat.pattern))
+          assert not bad, f'Security/import violation: {bad}'
+          print('Secret & forbidden import scan PASS')
+          "
 
   web-build:
     runs-on: ubuntu-latest

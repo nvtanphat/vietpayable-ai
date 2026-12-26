@@ -15,13 +15,11 @@ from document_ai.vlm_adapter import EXTRACTION_PROMPT, infer_qwen_vl
 
 
 def _doc_source_text(dd: Path, row: dict[str, Any]) -> str:
+    """Return independent embedded PDF text only (never read annotations.json ground truth)."""
     if row.get("channel") == "digital" and (dd / "invoice.pdf").is_file():
         from pypdf import PdfReader
 
         return " ".join((p.extract_text() or "") for p in PdfReader(str(dd / "invoice.pdf")).pages)
-    if (dd / "annotations.json").is_file():
-        ann = json.loads((dd / "annotations.json").read_text(encoding="utf-8"))
-        return " ".join(str(a.get("text", "")) for a in ann.get("fields", []))
     return ""
 
 

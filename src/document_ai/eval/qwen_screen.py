@@ -33,14 +33,12 @@ def check_hf_license(repo_id: str) -> dict[str, Any]:
 
 
 def _doc_source_text(doc_dir: Path, row: dict[str, Any]) -> str:
+    """Return independent embedded PDF text only (never read annotations.json ground truth)."""
     if row.get("channel") == "digital" and (doc_dir / "invoice.pdf").is_file():
         from pypdf import PdfReader
 
         reader = PdfReader(str(doc_dir / "invoice.pdf"))
         return " ".join((p.extract_text() or "") for p in reader.pages)
-    if (doc_dir / "annotations.json").is_file():
-        ann = json.loads((doc_dir / "annotations.json").read_text(encoding="utf-8"))
-        return " ".join(str(a.get("text", "")) for a in ann.get("fields", []))
     return ""
 
 

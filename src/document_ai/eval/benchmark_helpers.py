@@ -72,11 +72,18 @@ def select_stratified_dev_cohort(data_root: Path, limit: int = 40) -> list[dict[
 
 
 def gold_view_from_canonical(canonical: dict[str, Any]) -> dict[str, Any]:
-    """Project canonical invoice record into evaluation gold schema."""
+    """Project full canonical invoice record into evaluation gold schema (all 13 header fields + all line cols)."""
     return {
+        "invoice_form": canonical.get("invoice_form"),
+        "invoice_series": canonical.get("invoice_series"),
         "invoice_number": canonical["invoice_number"],
         "invoice_date": canonical["invoice_date"],
+        "currency": canonical.get("currency", "VND"),
+        "po_reference": canonical.get("po_reference"),
+        "seller_name": canonical["seller"]["name"],
         "seller_tax_id": canonical["seller"]["tax_id"],
+        "buyer_name": canonical["buyer"]["name"],
+        "buyer_tax_id": canonical["buyer"]["tax_id"],
         "subtotal_amount": canonical["subtotal_amount"],
         "total_tax_amount": canonical["total_tax_amount"],
         "total_amount": canonical["total_amount"],

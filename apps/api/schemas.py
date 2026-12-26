@@ -23,6 +23,32 @@ class ApproveRequest(BaseModel):
     reason: str = Field(default="Reviewed and approved", max_length=500)
 
 
+class RejectRequest(BaseModel):
+    expected_version: int
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class PurchaseOrderLineIn(BaseModel):
+    po_number: str = Field(min_length=1, max_length=64)
+    po_line_id: str = Field(min_length=1, max_length=64)
+    supplier_tax_id: str = Field(min_length=1, max_length=32)
+    supplier_name: str = Field(default="", max_length=256)
+    sku: str = Field(min_length=1, max_length=64)
+    uom: str = Field(min_length=1, max_length=32)
+    ordered_qty: str = Field(min_length=1, max_length=32)
+    unit_price: str = Field(min_length=1, max_length=32)
+    already_billed_qty: str = Field(default="0", max_length=32)
+
+
+class GoodsReceiptLineIn(BaseModel):
+    gr_number: str = Field(min_length=1, max_length=64)
+    po_number: str = Field(min_length=1, max_length=64)
+    po_line_id: str = Field(min_length=1, max_length=64)
+    sku: str = Field(min_length=1, max_length=64)
+    uom: str = Field(min_length=1, max_length=32)
+    received_qty: str = Field(min_length=1, max_length=32)
+
+
 class InvoiceSummary(BaseModel):
     id: int
     document_id: str
@@ -32,8 +58,13 @@ class InvoiceSummary(BaseModel):
     version: int
     invoice_number: str | None = None
     seller_tax_id: str | None = None
+    seller_name: str | None = None
+    po_reference: str | None = None
     total_amount: str | None = None
     auto_ready: bool
+    match_status: str = "pending_po"
+    reliability_score: float | None = None
+    reliability_kind: str | None = None
     reason_codes: list[str]
     erp_draft_id: str | None = None
     created_at: str

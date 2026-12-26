@@ -91,15 +91,20 @@ def main() -> None:
                 ev = evaluate_predictions([{"gold": gold, "pred": pred}])
                 correct = int(ev["all_critical_fields_doc_em"] == 1.0)
                 dec = evaluate_abstention(ReliabilitySignals(
-                    ocr_confidence=0.98 if ir.pdf_text_trusted else 0.4,
+                    ocr_confidence=1.0 if ir.pdf_text_trusted else None,
                     evidence_match_ratio=1.0 if ir.pdf_text_trusted else 0.0,
+                    schema_completeness=1.0 if fin.valid else 0.5,
                     arithmetic_valid=fin.valid,
                     schema_valid=True,
+                    line_items_valid=bool(pdoc.line_items),
+                    all_critical_present=bool(pdoc.invoice_number.normalized and pdoc.total_amount.normalized),
+                    duplicate_detected=False,
+                    po_match_ok=True,
                     supported_xml_or_trusted_pdf=ir.pdf_text_trusted,
                     has_blocking_exception=bool(canon.get("expected_exception_codes")),
                     unsupported_critical_count=0 if fin.valid else 1,
                 ))
-                probs.append(dec.calibrated_prob_correct)
+                probs.append(dec.reliability_score)
                 labels.append(correct)
 
     false_accepts = sum(1 for p, y in zip(probs, labels, strict=True) if p >= 0.95 and y == 0)

@@ -1,17 +1,14 @@
-"""Comprehensive Phase E evaluation metrics: CI, cell-level, taxonomy, and risk-coverage."""
+"""Comprehensive Phase 1/2 evaluation reports: full schema, CI, risk-coverage, and stage timing."""
 
 from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
-from decimal import Decimal
 from typing import Any
 
 from document_ai.calibration import compute_brier_and_ece
-from document_ai.metrics import CRITICAL_FIELDS, _norm_field, _norm_num, binomial_upper_bound, evaluate_predictions
-from document_ai.multipage_merge import parse_money_tolerant
-
-_CELL_FIELDS = ("sku", "quantity", "unit_price", "line_amount", "vat_rate")
+from document_ai.metrics import CRITICAL_FIELDS, binomial_upper_bound, evaluate_predictions
+from document_ai.metrics_schema import fields_equal
 
 
 def wilson_ci(hits: int, total: int, z: float = 1.959963984540054) -> tuple[float, float]:
@@ -26,49 +23,7 @@ def wilson_ci(hits: int, total: int, z: float = 1.959963984540054) -> tuple[floa
 
 
 def _complexity_bucket(line_count: int) -> str:
-    if line_count <= 6:
-        return "lines_1_6"
-    if line_count <= 20:
-        return "lines_7_20"
-    return "lines_21_plus"
-
-
-def _cell_accuracy(records: list[dict[str, Any]]) -> dict[str, Any]:
-    hits: dict[str, int] = dict.fromkeys(_CELL_FIELDS, 0)
-    tot: dict[str, int] = dict.fromkeys(_CELL_FIELDS, 0)
-    for rec in records:
-        gold_by_id = {str(r.get("row_id", i)): r for i, r in enumerate(rec["gold"].get("line_items", []), 1)}
-        pred_by_id = {str(r.get("row_id", i)): r for i, r in enumerate(rec["pred"].get("line_items", []), 1)}
-        for rid, g_row in gold_by_id.items():
-            p_row = pred_by_id.get(rid)
-            for cf in _CELL_FIELDS:
-                tot[cf] += 1
-                if p_row is None:
-                    continue
-                if cf == "sku":
-                    ok = str(g_row.get(cf, "")).strip().upper() == str(p_row.get(cf, "")).strip().upper()
-                elif cf == "vat_rate":
-                    gv, pv = parse_money_tolerant(g_row.get(cf)), parse_money_tolerant(p_row.get(cf))
-                    if gv is not None and gv > 1:
-                        gv /= Decimal("100")
-                    if pv is not None and pv > 1:
-                        pv /= Decimal("100")
-                    ok = gv is not None and pv is not None and abs(gv - pv) < Decimal("0.001")
-                else:
-                    gv, pv = parse_money_tolerant(g_row.get(cf)), parse_money_tolerant(p_row.get(cf))
-                    ok = gv is not None and pv is not None and abs(gv - pv) <= Decimal("1")
-                if ok:
-                    hits[cf] += 1
-    return {cf: round(hits[cf] / max(1, tot[cf]), 4) for cf in _CELL_FIELDS}
-
-
-def _check_financial_consistency(pred: dict[str, Any]) -> bool:
-    sub = parse_money_tolerant(pred.get("subtotal_amount"))
-    tax = parse_money_tolerant(pred.get("total_tax_amount"))
-    tot = parse_money_tolerant(pred.get("total_amount"))
-    if sub is None or tax is None or tot is None:
-        return False
-    return abs((sub + tax) - tot) <= Decimal("1")
+    return "lines_1_6" if line_count <= 6 else ("lines_7_20" if line_count <= 20 else "lines_21_plus")
 
 
 def _classify_doc_errors(rec: dict[str, Any]) -> list[str]:
@@ -80,49 +35,60 @@ def _classify_doc_errors(rec: dict[str, Any]) -> list[str]:
     pred, gold = rec["pred"], rec["gold"]
     ev_ok = rec.get("evidence_supported", {})
     for f in CRITICAL_FIELDS:
-        gv = _norm_field(gold.get(f), f)
-        pv = _norm_field(pred.get(f), f)
-        if not pv and gv:
+        gv, pv = gold.get(f), pred.get(f)
+        g_pres = gv is not None and str(gv).strip() != ""
+        p_pres = pv is not None and str(pv).strip() != ""
+        if g_pres and not p_pres:
             errs.append("missing_or_localization_error")
-        elif pv and gv and pv != gv:
-            if f in ("subtotal_amount", "total_tax_amount", "total_amount"):
-                gn, pn = parse_money_tolerant(gold.get(f)), parse_money_tolerant(pred.get(f))
-                if gn is not None and pn is not None and gn == pn:
-                    errs.append("financial_normalization_error")
-                else:
-                    errs.append("numeric_perception_or_ocr_error")
-            else:
-                errs.append("ocr_or_field_localization_error")
-        if pv and ev_ok.get(f) is False:
+        elif g_pres and p_pres and not fields_equal(pv, gv, f):
+            errs.append("value_mismatch_error")
+        if p_pres and ev_ok.get(f) is False:
             errs.append("unsupported_or_hallucinated_field")
-    g_rows = gold.get("line_items", [])
-    p_rows = pred.get("line_items", [])
+    g_rows = list(gold.get("line_items", []))
+    p_rows = list(pred.get("line_items", []))
     if len(g_rows) != len(p_rows):
         errs.append("table_structure_row_count_error")
-    elif any(_norm_num(g.get("line_amount")) != _norm_num(p.get("line_amount")) for g, p in zip(g_rows, p_rows, strict=False)):
-        errs.append("line_item_association_error")
-    if rec.get("page_count", 1) > 1 and not _check_financial_consistency(pred):
-        errs.append("cross_page_association_error")
+    elif any(not fields_equal(p.get("line_amount"), g.get("line_amount"), "line_amount") for g, p in zip(g_rows, p_rows, strict=False)):
+        errs.append("line_item_value_error")
     return sorted(set(errs))
 
 
+def _doc_is_correct(rec: dict[str, Any]) -> bool:
+    ev = evaluate_predictions([rec])
+    return bool(ev["all_critical_fields_doc_em"] == 1.0 and ev["unsupported_critical_count"] == 0 and ev["line_item_f1"] == 1.0)
+
+
 def compute_risk_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute auto-ready coverage, false-accept rate, and human-review rate."""
+    """Compute selective accuracy, false-accept rate, review rate, and risk-coverage curve."""
     if not records:
         return {"n": 0}
-    probs, labels = [], []
+    scores: list[float] = []
+    labels: list[int] = []
     auto_n = auto_err = 0
     for rec in records:
-        ev = evaluate_predictions([rec])
-        doc_ok = int(ev["all_critical_fields_doc_em"] == 1.0 and ev["unsupported_critical_count"] == 0)
-        p = float(rec.get("confidence", 0.0))
-        probs.append(max(0.0, min(1.0, p)))
-        labels.append(doc_ok)
+        ok = int(_doc_is_correct(rec))
+        s = float(rec.get("reliability_score", rec.get("confidence", 0.0)))
+        scores.append(max(0.0, min(1.0, s)))
+        labels.append(ok)
         if rec.get("auto_ready", False):
             auto_n += 1
-            if not doc_ok:
+            if not ok:
                 auto_err += 1
     n = len(records)
+    curve: list[dict[str, Any]] = []
+    for thr in (0.5, 0.7, 0.8, 0.85, 0.9, 0.95):
+        sel = [y for s, y in zip(scores, labels, strict=True) if s >= thr]
+        cov = len(sel) / n
+        acc = sum(sel) / len(sel) if sel else None
+        far = (len(sel) - sum(sel)) / len(sel) if sel else None
+        curve.append({
+            "threshold": thr,
+            "coverage": round(cov, 4),
+            "review_rate": round(1.0 - cov, 4),
+            "selective_accuracy": round(acc, 4) if acc is not None else None,
+            "false_accept_rate": round(far, 4) if far is not None else None,
+            "accepted": len(sel),
+        })
     return {
         "n": n,
         "auto_ready_count": auto_n,
@@ -130,23 +96,42 @@ def compute_risk_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
         "human_review_rate": round((n - auto_n) / n, 4),
         "auto_ready_false_accepts": auto_err,
         "auto_ready_upper_95_bound": binomial_upper_bound(auto_err, auto_n, 0.95) if auto_n else 1.0,
-        "calibration": compute_brier_and_ece(probs, labels, bins=10),
+        "reliability_kind": records[0].get("reliability_kind", "heuristic"),
+        "calibration_reference": compute_brier_and_ece(scores, labels, bins=10),
+        "risk_coverage_curve": curve,
+    }
+
+
+def _compact(ev: dict[str, Any]) -> dict[str, Any]:
+    return {
+        "documents": ev["documents"],
+        "critical_em_macro": ev["critical_em_macro"],
+        "all_critical_fields_doc_em": ev["all_critical_fields_doc_em"],
+        "full_extracted_header_f1": ev["full_extracted_header"]["f1"],
+        "full_canonical_header_f1": ev["full_canonical_header"]["f1"],
+        "doc_em_full_extracted_schema": ev["doc_em_full_extracted_schema"],
+        "line_item_f1": ev["line_item_f1"],
+        "legacy_3col_line_item_f1": ev["legacy_3col_line_item_f1"],
+        "numeric_accuracy": ev["numeric_accuracy"],
+        "evidence_match_rate": ev["evidence_match_rate"],
+        "hallucination_rate": ev["hallucination_rate"],
+        "unsupported_critical_count": ev["unsupported_critical_count"],
+        "schema_validity_rate": ev["schema_validity_rate"],
     }
 
 
 def build_detailed_eval_report(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Produce complete Phase E evaluation report without altering core metric definitions."""
+    """Produce complete leakage-free evaluation report with full-schema and risk-coverage detail."""
     overall = evaluate_predictions(records)
     n = len(records)
-    doc_hits = int(round(overall["all_critical_fields_doc_em"] * n))
-    schema_hits = sum(1 for r in records if r.get("schema_valid", True))
-    fin_ok = sum(1 for r in records if _check_financial_consistency(r["pred"]))
+    crit_hits = int(round(overall["all_critical_fields_doc_em"] * n))
     err_counts: Counter[str] = Counter()
     by_channel: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_stratum: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_complexity: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_cohort: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_layout: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    spatial_checked = spatial_ok = 0
 
     for rec in records:
         for e in _classify_doc_errors(rec):
@@ -156,23 +141,26 @@ def build_detailed_eval_report(records: list[dict[str, Any]]) -> dict[str, Any]:
         by_complexity[_complexity_bucket(len(rec["gold"].get("line_items", [])))].append(rec)
         by_cohort[str(rec.get("test_cohort", "all"))].append(rec)
         by_layout[str(rec.get("layout_family", "unknown"))].append(rec)
+        for ev_d in (rec.get("evidence_detail") or {}).values():
+            if ev_d.get("status") != "missing":
+                spatial_checked += 1
+                if ev_d.get("status") in ("verified_spatial", "verified_xml"):
+                    spatial_ok += 1
 
     vlm_img = [r for r in records if r.get("channel") in ("scan", "photo")]
     return {
         "overall": overall,
-        "doc_em_wilson_95_ci": list(wilson_ci(doc_hits, n)),
-        "schema_validity_rate": round(schema_hits / max(1, n), 4),
-        "financial_consistency_rate": round(fin_ok / max(1, n), 4),
-        "cell_accuracy": _cell_accuracy(records),
+        "doc_em_wilson_95_ci": list(wilson_ci(crit_hits, n)),
+        "evidence_spatial_or_xml_coverage": round(spatial_ok / spatial_checked, 4) if spatial_checked else None,
         "error_taxonomy_doc_counts": dict(err_counts.most_common()),
-        "by_channel": {k: evaluate_predictions(v) for k, v in sorted(by_channel.items())},
-        "by_stratum": {k: evaluate_predictions(v) for k, v in sorted(by_stratum.items())},
-        "by_complexity": {k: evaluate_predictions(v) for k, v in sorted(by_complexity.items())},
-        "by_test_cohort": {k: evaluate_predictions(v) for k, v in sorted(by_cohort.items())},
+        "by_channel": {k: _compact(evaluate_predictions(v)) for k, v in sorted(by_channel.items())},
+        "by_stratum": {k: _compact(evaluate_predictions(v)) for k, v in sorted(by_stratum.items())},
+        "by_complexity": {k: _compact(evaluate_predictions(v)) for k, v in sorted(by_complexity.items())},
+        "by_test_cohort": {k: _compact(evaluate_predictions(v)) for k, v in sorted(by_cohort.items())},
         "worst_layouts": sorted(
-            [{"layout_family": k, **evaluate_predictions(v)} for k, v in by_layout.items()],
-            key=lambda x: (x["all_critical_fields_doc_em"], x["line_item_f1"]),
-        )[:6],
+            [{"layout_family": k, **_compact(evaluate_predictions(v))} for k, v in by_layout.items()],
+            key=lambda x: (x["doc_em_full_extracted_schema"], x["line_item_f1"]),
+        )[:8],
         "risk_coverage_all": compute_risk_coverage(records),
         "risk_coverage_scan_photo": compute_risk_coverage(vlm_img),
     }

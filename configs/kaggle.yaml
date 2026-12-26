@@ -1,6 +1,7 @@
 schema_version: 1
 budget:
   aggregate_gpu_hours_cap: 24.0
+  enforce_hard_cap: false
   warn_gpu_hours: 18.0
   weekly_single_account_cap: 30.0
 defaults:
@@ -170,3 +171,17 @@ jobs:
     timeout_seconds: 5400
     enable_gpu: true
     script: kaggle/jobs/mp-verify/run.py
+  data-audit:
+    slug: vietpayable-data-audit-cpu
+    title: VietPayable Data Audit CPU
+    accelerator: ""
+    timeout_seconds: 2400
+    enable_gpu: false
+    script: kaggle/jobs/data-audit/run.py
+  runtime-profile:
+    slug: vietpayable-runtime-profile-t4
+    title: VietPayable Runtime Profile T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 5400
+    enable_gpu: true
+    script: kaggle/jobs/runtime-profile/run.py

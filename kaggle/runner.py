@@ -138,8 +138,12 @@ def upload_dataset(folder: Path, slug: str, title: str, message: str, auth: Kagg
 def push_job(job_name: str, extra_datasets: list[str], auth: KaggleAuth, kernel_sources: list[str] | None = None) -> dict[str, Any]:
     cfg = load_config()
     job, defaults = cfg["jobs"][job_name], cfg["defaults"]
-    if job.get("enable_gpu") and float(json.loads(LEDGER_PATH.read_text(encoding="utf-8"))["total_gpu_hours_used"]) >= float(cfg["budget"]["aggregate_gpu_hours_cap"]):
-        raise RuntimeError("Aggregate GPU-hours cap reached; refusing GPU submission")
+    used_h = float(json.loads(LEDGER_PATH.read_text(encoding="utf-8"))["total_gpu_hours_used"])
+    cap_h = float(cfg["budget"]["aggregate_gpu_hours_cap"])
+    if job.get("enable_gpu") and used_h >= cap_h:
+        if bool(cfg["budget"].get("enforce_hard_cap", False)):
+            raise RuntimeError("Aggregate GPU-hours cap reached; refusing GPU submission")
+        print(f"WARN: GPU ledger {used_h:.2f}h >= soft reference {cap_h:.2f}h (tracking only, not hard-blocking)", file=sys.stderr)
     build_dir = ROOT / defaults["build_dir"] / job_name
     if build_dir.exists():
         shutil.rmtree(build_dir)

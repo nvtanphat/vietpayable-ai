@@ -13,6 +13,7 @@ class InvoiceWorkflowState(StrEnum):
     NEEDS_REVIEW = "needs_review"
     READY_FOR_APPROVAL = "ready_for_approval"
     APPROVED = "approved"
+    REJECTED = "rejected"
     DRAFT_CREATED = "draft_created"
     FAILED = "failed"
     CANCELLED = "cancelled"
@@ -29,19 +30,23 @@ ALLOWED_TRANSITIONS: dict[InvoiceWorkflowState, set[InvoiceWorkflowState]] = {
     InvoiceWorkflowState.NEEDS_REVIEW: {
         InvoiceWorkflowState.READY_FOR_APPROVAL,
         InvoiceWorkflowState.APPROVED,
+        InvoiceWorkflowState.REJECTED,
         InvoiceWorkflowState.CANCELLED,
     },
     InvoiceWorkflowState.READY_FOR_APPROVAL: {
         InvoiceWorkflowState.APPROVED,
+        InvoiceWorkflowState.REJECTED,
         InvoiceWorkflowState.NEEDS_REVIEW,
         InvoiceWorkflowState.CANCELLED,
     },
     InvoiceWorkflowState.APPROVED: {
         InvoiceWorkflowState.DRAFT_CREATED,
         InvoiceWorkflowState.NEEDS_REVIEW,  # invalidated on stale ERP state
+        InvoiceWorkflowState.REJECTED,
         InvoiceWorkflowState.CANCELLED,
     },
     InvoiceWorkflowState.FAILED: {InvoiceWorkflowState.QUEUED, InvoiceWorkflowState.CANCELLED},
+    InvoiceWorkflowState.REJECTED: {InvoiceWorkflowState.NEEDS_REVIEW, InvoiceWorkflowState.QUEUED},
     InvoiceWorkflowState.DRAFT_CREATED: set(),
     InvoiceWorkflowState.CANCELLED: set(),
 }

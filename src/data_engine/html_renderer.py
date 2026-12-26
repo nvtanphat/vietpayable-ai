@@ -75,19 +75,23 @@ class HtmlInvoiceRenderer:
             png_pages.append(buf.getvalue())
         pdf_doc.close()
 
-        # Map CSS viewport coordinates onto rendered PDF page dimensions & pages.
-        sx = page_w / max(1.0, float(dom["doc_w"]))
+        # Map CSS viewport coordinates onto A4 printable area respecting @page { margin: 10mm 10mm 12mm 10mm; }.
         single_h = float(page_heights[0]) if page_heights else 1.0
+        margin_x = page_w * (10.0 / 210.0)
+        margin_top = single_h * (10.0 / 297.0)
+        content_w = page_w * (190.0 / 210.0)
+        content_h = single_h * (275.0 / 297.0)
+        sx = content_w / max(1.0, float(dom["doc_w"]))
         anns: list[dict[str, Any]] = []
         for item in dom["fields"]:
             gy0 = float(item["y0"]) * sx
             gy1 = float(item["y1"]) * sx
-            pno = min(len(page_heights), max(1, int(gy0 // single_h) + 1))
-            offset_y = (pno - 1) * single_h
-            x0 = round(float(item["x0"]) * sx, 2)
-            x1 = round(float(item["x1"]) * sx, 2)
-            y0 = round(max(0.0, gy0 - offset_y), 2)
-            y1 = round(min(single_h, gy1 - offset_y), 2)
+            pno = min(len(page_heights), max(1, int(gy0 // content_h) + 1))
+            offset_y = (pno - 1) * content_h
+            x0 = round(margin_x + float(item["x0"]) * sx, 2)
+            x1 = round(margin_x + float(item["x1"]) * sx, 2)
+            y0 = round(max(margin_top, margin_top + gy0 - offset_y), 2)
+            y1 = round(min(single_h, margin_top + gy1 - offset_y), 2)
             anns.append({
                 "field": str(item["field"]),
                 "text": str(item["text"]),

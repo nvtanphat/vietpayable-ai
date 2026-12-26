@@ -8,7 +8,9 @@ from fastapi.staticfiles import StaticFiles
 
 from apps.api.auth import get_settings
 from apps.api.routes_actions import router as actions_router
+from apps.api.routes_invoice_files import router as invoice_files_router
 from apps.api.routes_invoices import router as invoices_router
+from apps.api.routes_procurement import router as procurement_router
 from apps.api.schemas import HealthResponse
 from domain.config import RuntimeSettings, repo_root
 from workers.db import get_conn
@@ -25,7 +27,9 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(invoices_router)
+    app.include_router(invoice_files_router)
     app.include_router(actions_router)
+    app.include_router(procurement_router)
 
     @app.get("/api/health", response_model=HealthResponse)
     def health(cfg: RuntimeSettings = Depends(get_settings)) -> HealthResponse:

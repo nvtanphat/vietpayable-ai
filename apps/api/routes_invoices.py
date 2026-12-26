@@ -1,4 +1,4 @@
-"""Invoice inbox, upload, file preview, retry, and audited field-edit routes."""
+"""Invoice inbox, search/filter, upload, detail, retry, and audited field-edit routes."""
 
 from __future__ import annotations
 
@@ -7,7 +7,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Depends, File, HTTPException, Response, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from apps.api.auth import get_settings, require_user
 from apps.api.schemas import FieldCorrectionRequest
@@ -18,16 +18,8 @@ from workers.jobs import enqueue_job
 
 router = APIRouter(prefix="/api/invoices", tags=["invoices"])
 _EDITABLE_COLUMNS = {
-    "invoice_series",
-    "invoice_number",
-    "invoice_date",
-    "seller_tax_id",
-    "seller_name",
-    "buyer_tax_id",
-    "po_reference",
-    "subtotal_amount",
-    "total_tax_amount",
-    "total_amount",
+    "invoice_series", "invoice_number", "invoice_date", "seller_tax_id", "seller_name",
+    "buyer_tax_id", "po_reference", "subtotal_amount", "total_tax_amount", "total_amount",
 }
 
 
@@ -47,7 +39,7 @@ def _row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
     for k in ("subtotal_amount", "total_tax_amount", "total_amount"):
         if out.get(k) is not None:
             out[k] = str(out[k])
-    for k in ("created_at", "updated_at", "approved_at"):
+    for k in ("created_at", "updated_at", "approved_at", "rejected_at"):
         if out.get(k) is not None:
             out[k] = out[k].isoformat()
     return out
@@ -55,16 +47,41 @@ def _row_to_dict(row: dict[str, Any]) -> dict[str, Any]:
 
 @router.get("")
 def list_invoices(
+    q: str | None = None,
+    status: str | None = None,
+    route: str | None = None,
+    exception: str | None = None,
     user: dict[str, Any] = Depends(require_user),
     settings: RuntimeSettings = Depends(get_settings),
 ) -> list[dict[str, Any]]:
     _ = user
+    clauses: list[str] = []
+    params: list[Any] = []
+    if q and q.strip():
+        like = f"%{q.strip()}%"
+        clauses.append(
+            "(document_id ILIKE %s OR filename ILIKE %s OR COALESCE(invoice_number,'') ILIKE %s "
+            "OR COALESCE(seller_name,'') ILIKE %s OR COALESCE(seller_tax_id,'') ILIKE %s OR COALESCE(po_reference,'') ILIKE %s)"
+        )
+        params.extend([like, like, like, like, like, like])
+    if status and status.strip():
+        clauses.append("status = %s")
+        params.append(status.strip())
+    if route and route.strip():
+        clauses.append("route = %s")
+        params.append(route.strip())
+    if exception and exception.strip():
+        clauses.append("reason_codes_json ? %s")
+        params.append(exception.strip())
+    where = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+    sql = (
+        "SELECT id, document_id, filename, route, status, version, invoice_number, "
+        "seller_tax_id, seller_name, po_reference, total_amount, auto_ready, match_status, "
+        "reliability_score, reliability_kind, reason_codes_json AS reason_codes, "
+        f"erp_draft_id, created_at FROM invoices {where} ORDER BY id DESC LIMIT 200"
+    )
     with get_conn(settings) as conn:
-        rows = conn.execute(
-            "SELECT id, document_id, filename, route, status, version, invoice_number, "
-            "seller_tax_id, total_amount, auto_ready, reason_codes_json AS reason_codes, "
-            "erp_draft_id, created_at FROM invoices ORDER BY id DESC LIMIT 200"
-        ).fetchall()
+        rows = conn.execute(sql, params).fetchall()
     return [_row_to_dict(r) for r in rows]
 
 
@@ -84,8 +101,7 @@ async def upload_invoice(
         raise HTTPException(status_code=413, detail="Upload empty or exceeds size limit")
 
     route = _detect_route(filename)
-    storage = DocumentStorage(settings.storage_root)
-    sha, rel_key = storage.put_bytes(data, filename)
+    sha, rel_key = DocumentStorage(settings.storage_root).put_bytes(data, filename)
     doc_id = f"INV-{uuid.uuid4().hex[:10].upper()}"
     with get_conn(settings) as conn:
         dup = conn.execute("SELECT id, document_id FROM invoices WHERE content_sha256 = %s", (sha,)).fetchone()
@@ -101,7 +117,7 @@ async def upload_invoice(
         job_id = enqueue_job(conn, inv_id, "extract", int(sec["max_job_retries"]))
         conn.execute(
             "INSERT INTO audit_events (invoice_id, actor, action, new_value_json, schema_version) "
-            "VALUES (%s, %s, 'uploaded', %s::jsonb, '1.0.0')",
+            "VALUES (%s, %s, 'uploaded', %s::jsonb, '2.0.0')",
             (inv_id, str(user["sub"]), json.dumps({"filename": filename, "sha256": sha, "job_id": job_id})),
         )
         conn.commit()
@@ -132,63 +148,12 @@ def get_invoice(
 
         raw_pdf = DocumentStorage(settings.storage_root).get_bytes(str(inv["storage_key"]))
         pdf_doc = pdfium.PdfDocument(raw_pdf)
-        page_count = len(pdf_doc)
-        pdf_doc.close()
+        try:
+            page_count = len(pdf_doc)
+        finally:
+            pdf_doc.close()
     inv["page_count"] = page_count
-    return {
-        "invoice": inv,
-        "audit_events": [_row_to_dict(e) for e in events],
-    }
-
-
-@router.get("/{invoice_id}/file")
-def get_invoice_file(
-    invoice_id: int,
-    user: dict[str, Any] = Depends(require_user),
-    settings: RuntimeSettings = Depends(get_settings),
-) -> Response:
-    _ = user
-    with get_conn(settings) as conn:
-        row = conn.execute("SELECT storage_key, filename FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    data = DocumentStorage(settings.storage_root).get_bytes(str(row["storage_key"]))
-    ext = Path(str(row["filename"])).suffix.lower()
-    media = {".pdf": "application/pdf", ".xml": "application/xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}.get(ext, "application/octet-stream")
-    return Response(content=data, media_type=media)
-
-
-@router.get("/{invoice_id}/page-image")
-def get_invoice_page_image(
-    invoice_id: int,
-    page: int = 1,
-    user: dict[str, Any] = Depends(require_user),
-    settings: RuntimeSettings = Depends(get_settings),
-) -> Response:
-    """Render a PDF/image invoice page to PNG via pypdfium2 (no PyMuPDF) for crisp UI preview."""
-    from io import BytesIO
-
-    _ = user
-    with get_conn(settings) as conn:
-        row = conn.execute("SELECT storage_key, filename FROM invoices WHERE id = %s", (invoice_id,)).fetchone()
-    if not row:
-        raise HTTPException(status_code=404, detail="Invoice not found")
-    data = DocumentStorage(settings.storage_root).get_bytes(str(row["storage_key"]))
-    ext = Path(str(row["filename"])).suffix.lower()
-    if ext in (".png", ".jpg", ".jpeg", ".webp"):
-        media = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp"}[ext]
-        return Response(content=data, media_type=media)
-    if ext == ".pdf":
-        import pypdfium2 as pdfium
-
-        doc = pdfium.PdfDocument(data)
-        idx = max(0, min(len(doc) - 1, page - 1))
-        pil = doc[idx].render(scale=1.6).to_pil()
-        doc.close()
-        buf = BytesIO()
-        pil.save(buf, format="PNG")
-        return Response(content=buf.getvalue(), media_type="image/png")
-    raise HTTPException(status_code=415, detail="No raster preview for XML documents")
+    return {"invoice": inv, "audit_events": [_row_to_dict(e) for e in events]}
 
 
 @router.post("/{invoice_id}/retry")
@@ -208,7 +173,7 @@ def retry_invoice(
         conn.execute("UPDATE invoices SET status = 'queued', version = version + 1, updated_at = NOW() WHERE id = %s", (invoice_id,))
         conn.execute(
             "INSERT INTO audit_events (invoice_id, actor, action, new_value_json, schema_version) "
-            "VALUES (%s, %s, 'retried', %s::jsonb, '1.0.0')",
+            "VALUES (%s, %s, 'retried', %s::jsonb, '2.0.0')",
             (invoice_id, str(user["sub"]), json.dumps({"job_id": job_id})),
         )
         conn.commit()
@@ -236,11 +201,12 @@ def correct_fields(
         old_vals = {k: str(cur[k]) if cur[k] is not None else None for k in body.updates}
         sets = ", ".join(f"{k} = %s" for k in body.updates)
         params: list[Any] = [body.updates[k] for k in body.updates]
-        params.extend([invoice_id])
+        params.append(invoice_id)
+        # original_extracted_json stays untouched so original AI prediction vs human edit remain separated.
         conn.execute(f"UPDATE invoices SET {sets}, status = 'needs_review', version = version + 1, updated_at = NOW() WHERE id = %s", params)
         conn.execute(
             "INSERT INTO audit_events (invoice_id, actor, action, reason, old_value_json, new_value_json, schema_version) "
-            "VALUES (%s, %s, 'user_corrected', %s, %s::jsonb, %s::jsonb, '1.0.0')",
+            "VALUES (%s, %s, 'user_corrected', %s, %s::jsonb, %s::jsonb, '2.0.0')",
             (invoice_id, str(user["sub"]), body.reason, json.dumps(old_vals), json.dumps(body.updates)),
         )
         conn.commit()

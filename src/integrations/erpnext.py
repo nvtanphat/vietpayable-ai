@@ -63,6 +63,13 @@ class ErpNextClient:
             raise ErpIntegrationError(f"ERPNext PO read failed ({resp.status_code}): {resp.text[:300]}")
         return dict(resp.json().get("data", {}))
 
+    def fetch_purchase_invoice(self, draft_id: str) -> dict[str, Any]:
+        """Read back a Purchase Invoice draft from ERPNext API to verify persisted state."""
+        resp = self._request("GET", f"/api/resource/Purchase Invoice/{draft_id}")
+        if resp.status_code >= 400:
+            raise ErpIntegrationError(f"ERPNext draft read-back failed ({resp.status_code}): {resp.text[:300]}")
+        return dict(resp.json().get("data", {}))
+
     def create_draft_purchase_invoice(self, payload: dict[str, Any], external_ref: str) -> ErpDraftResponse:
         """Idempotently create an unsubmitted draft Purchase Invoice (docstatus=0 only)."""
         existing = self.lookup_by_external_ref(external_ref)

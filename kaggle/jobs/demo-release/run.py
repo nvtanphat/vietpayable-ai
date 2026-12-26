@@ -87,15 +87,20 @@ def main() -> None:
         ev = evaluate_predictions([{"gold": gold_view_from_canonical(canon), "pred": pred}])
         correct = int(ev["all_critical_fields_doc_em"] == 1.0)
         dec = evaluate_abstention(ReliabilitySignals(
-            ocr_confidence=0.98 if ir.pdf_text_trusted else 0.4,
+            ocr_confidence=1.0 if ir.pdf_text_trusted else None,
             evidence_match_ratio=1.0 if ir.pdf_text_trusted else 0.0,
+            schema_completeness=1.0 if fin.valid else 0.5,
             arithmetic_valid=fin.valid,
             schema_valid=True,
+            line_items_valid=bool(doc.line_items),
+            all_critical_present=bool(doc.invoice_number.normalized and doc.total_amount.normalized),
+            duplicate_detected=False,
+            po_match_ok=True,
             supported_xml_or_trusted_pdf=ir.pdf_text_trusted,
             has_blocking_exception=bool(canon.get("expected_exception_codes")),
             unsupported_critical_count=0 if fin.valid else 1,
         ))
-        probs.append(dec.calibrated_prob_correct)
+        probs.append(dec.reliability_score)
         labels.append(correct)
         pdf_eval.append({"gold": gold_view_from_canonical(canon), "pred": pred})
 

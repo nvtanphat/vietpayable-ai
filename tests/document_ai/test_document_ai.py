@@ -61,8 +61,13 @@ def test_calibration_vetoes_unsupported_value() -> None:
         ReliabilitySignals(
             ocr_confidence=0.99,
             evidence_match_ratio=1.0,
+            schema_completeness=1.0,
             arithmetic_valid=True,
             schema_valid=True,
+            line_items_valid=True,
+            all_critical_present=True,
+            duplicate_detected=False,
+            po_match_ok=True,
             supported_xml_or_trusted_pdf=True,
             has_blocking_exception=False,
             unsupported_critical_count=1,
