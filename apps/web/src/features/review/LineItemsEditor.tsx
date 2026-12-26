@@ -101,7 +101,7 @@ export function LineItemsEditor({
       </div>
 
       <div className="table-scroll" style={{ border: "1px solid #e2e8f0", borderRadius: 5 }}>
-        <table className="ledger-table">
+        <table className="ledger-table line-table">
           <thead>
             <tr>
               <th>STT</th>
