@@ -81,7 +81,9 @@ def _eval_header_group(records: list[dict[str, Any]], fields: tuple[str, ...]) -
                     fn += 1
         doc_all += int(all_ok)
     prec, rec_v, f1 = _prf(tp, fp, fn)
-    macro = sum(hits[f] / max(1, tots[f]) for f in fields if tots[f] > 0) / max(1, sum(1 for f in fields if tots[f] > 0))
+    macro = sum(hits[f] / max(1, tots[f]) for f in fields if tots[f] > 0) / max(
+        1, sum(1 for f in fields if tots[f] > 0)
+    )
     micro = tp / max(1, sum(tots.values()))
     return {
         "em_macro": round(macro, 4),
@@ -100,7 +102,15 @@ def _eval_line_items(records: list[dict[str, Any]], cols: tuple[str, ...]) -> di
     cell_hits = dict.fromkeys(cols, 0)
     cell_tot = dict.fromkeys(cols, 0)
     num_hits = num_tot = 0
-    numeric_cols = {"quantity", "unit_price", "discount_rate", "discount_amount", "line_amount", "vat_rate", "vat_amount"}
+    numeric_cols = {
+        "quantity",
+        "unit_price",
+        "discount_rate",
+        "discount_amount",
+        "line_amount",
+        "vat_rate",
+        "vat_amount",
+    }
 
     for rec in records:
         g_rows = list(rec["gold"].get("line_items", []))
@@ -173,7 +183,11 @@ def evaluate_predictions(records: list[dict[str, Any]]) -> dict[str, Any]:
                     ev_hits += int(bool(ev_ok[f]))
                 if pv is not None and str(pv).strip() != "" and ev_ok.get(f) is False:
                     unsupported_crit += 1
-        hdr_ok = all(fields_equal(pred.get(f), gold.get(f), f) for f in EXTRACTED_HEADER_FIELDS if gold.get(f) is not None and str(gold.get(f)).strip() != "")
+        hdr_ok = all(
+            fields_equal(pred.get(f), gold.get(f), f)
+            for f in EXTRACTED_HEADER_FIELDS
+            if gold.get(f) is not None and str(gold.get(f)).strip() != ""
+        )
         g_rows = Counter(row_signature(r, LINE_ITEM_EXTRACTED_COLS) for r in gold.get("line_items", []))
         p_rows = Counter(row_signature(r, LINE_ITEM_EXTRACTED_COLS) for r in pred.get("line_items", []))
         if hdr_ok and g_rows == p_rows:

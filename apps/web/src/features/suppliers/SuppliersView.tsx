@@ -58,9 +58,9 @@ export function SuppliersView({ token }: Props) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} style={{ textAlign: "center", padding: 28, color: "#64748b" }}>Đang tải...</td></tr>
+                <tr><td colSpan={5} style={{ textAlign: "center", padding: 28, color: "var(--muted)" }}>Đang tải...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={5} style={{ textAlign: "center", padding: 32, color: "#64748b" }}>Chưa có dữ liệu nhà cung cấp.</td></tr>
+                <tr><td colSpan={5} style={{ textAlign: "center", padding: 32, color: "var(--muted)" }}>Chưa có dữ liệu nhà cung cấp.</td></tr>
               ) : rows.map((r) => (
                 <tr key={r.tax_id}>
                   <td className="cell-primary">{r.tax_id}</td>

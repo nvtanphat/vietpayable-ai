@@ -54,19 +54,34 @@ def _classify_doc_errors(rec: dict[str, Any]) -> list[str]:
 
 
 def _doc_is_correct(rec: dict[str, Any]) -> bool:
+    """Strict full-schema correctness (all 10 hdr + 7 line cols + evidence + schema)."""
     ev = evaluate_predictions([rec])
-    return bool(ev["all_critical_fields_doc_em"] == 1.0 and ev["unsupported_critical_count"] == 0 and ev["line_item_f1"] == 1.0)
+    return bool(
+        ev["schema_validity_rate"] == 1.0
+        and ev["doc_em_full_extracted_schema"] == 1.0
+        and ev["unsupported_critical_count"] == 0
+    )
+
+
+def _doc_critical_ok(rec: dict[str, Any]) -> bool:
+    ev = evaluate_predictions([rec])
+    return bool(
+        ev["all_critical_fields_doc_em"] == 1.0
+        and ev["unsupported_critical_count"] == 0
+        and ev["line_item_f1"] == 1.0
+    )
 
 
 def compute_risk_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
-    """Compute selective accuracy, false-accept rate, review rate, and risk-coverage curve."""
+    """Compute strict full-schema and critical selective accuracy, FAR, and risk-coverage."""
     if not records:
         return {"n": 0}
     scores: list[float] = []
     labels: list[int] = []
-    auto_n = auto_err = 0
+    auto_n = auto_err = crit_err = 0
     for rec in records:
         ok = int(_doc_is_correct(rec))
+        c_ok = int(_doc_critical_ok(rec))
         s = float(rec.get("reliability_score", rec.get("confidence", 0.0)))
         scores.append(max(0.0, min(1.0, s)))
         labels.append(ok)
@@ -74,6 +89,8 @@ def compute_risk_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
             auto_n += 1
             if not ok:
                 auto_err += 1
+            if not c_ok:
+                crit_err += 1
     n = len(records)
     curve: list[dict[str, Any]] = []
     for thr in (0.5, 0.7, 0.8, 0.85, 0.9, 0.95):
@@ -91,10 +108,12 @@ def compute_risk_coverage(records: list[dict[str, Any]]) -> dict[str, Any]:
         })
     return {
         "n": n,
+        "metric_scope": "full_extracted_schema_10hdr_7col_and_evidence",
         "auto_ready_count": auto_n,
         "auto_ready_coverage": round(auto_n / n, 4),
         "human_review_rate": round((n - auto_n) / n, 4),
         "auto_ready_false_accepts": auto_err,
+        "auto_ready_critical_false_accepts": crit_err,
         "auto_ready_upper_95_bound": binomial_upper_bound(auto_err, auto_n, 0.95) if auto_n else 1.0,
         "reliability_kind": records[0].get("reliability_kind", "heuristic"),
         "calibration_reference": compute_brier_and_ece(scores, labels, bins=10),

@@ -13,20 +13,20 @@ export function PurchaseOrdersView({ token }: Props) {
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
-  function load(activeTab: "po" | "gr", q: string) {
+  function loadAll(q: string) {
     setLoading(true);
     setErr(null);
-    const req = activeTab === "po"
-      ? fetchPurchaseOrders(token, q).then(setPoRows)
-      : fetchGoodsReceipts(token, q).then(setGrRows);
-    req
+    Promise.all([fetchPurchaseOrders(token, q), fetchGoodsReceipts(token, q)])
+      .then(([pList, gList]) => { setPoRows(pList); setGrRows(gList); })
       .catch((e) => setErr(e instanceof Error ? e.message : "Không tải được dữ liệu mua hàng"))
       .finally(() => setLoading(false));
   }
 
   useEffect(() => {
-    load(tab, search);
-  }, [token, tab]);
+    loadAll("");
+  }, [token]);
+
+  const load = (_tab: "po" | "gr", q: string) => loadAll(q);
 
   return (
     <section>
@@ -81,9 +81,9 @@ export function PurchaseOrdersView({ token }: Props) {
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={8} style={{ textAlign: "center", padding: 30, color: "#64748b" }}>Đang tải đơn mua hàng...</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", padding: 30, color: "var(--muted)" }}>Đang tải đơn mua hàng...</td></tr>
                 ) : poRows.length === 0 ? (
-                  <tr><td colSpan={8} style={{ textAlign: "center", padding: 32, color: "#64748b" }}>Chưa có dữ liệu đơn mua hàng phù hợp.</td></tr>
+                  <tr><td colSpan={8} style={{ textAlign: "center", padding: 32, color: "var(--muted)" }}>Chưa có dữ liệu đơn mua hàng phù hợp.</td></tr>
                 ) : poRows.map((r) => (
                   <tr key={r.id}>
                     <td className="cell-primary">{r.po_number}</td>
@@ -115,9 +115,9 @@ export function PurchaseOrdersView({ token }: Props) {
               </thead>
               <tbody>
                 {loading ? (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 30, color: "#64748b" }}>Đang tải phiếu nhập kho...</td></tr>
+                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 30, color: "var(--muted)" }}>Đang tải phiếu nhập kho...</td></tr>
                 ) : grRows.length === 0 ? (
-                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 32, color: "#64748b" }}>Chưa có dữ liệu phiếu nhập kho phù hợp.</td></tr>
+                  <tr><td colSpan={6} style={{ textAlign: "center", padding: 32, color: "var(--muted)" }}>Chưa có dữ liệu phiếu nhập kho phù hợp.</td></tr>
                 ) : grRows.map((r) => (
                   <tr key={r.id}>
                     <td className="cell-primary">{r.gr_number}</td>

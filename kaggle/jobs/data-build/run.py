@@ -63,8 +63,8 @@ def _render_chunk(args: tuple[list[tuple[int, dict[str, Any]]], str, dict[str, A
 
     from data_engine.acquisition import apply_acquisition
     from data_engine.html_renderer import HtmlInvoiceRenderer
-    from data_engine.xml_renderer import render_invoice_xml
     from data_engine.validator import check_annotations, check_record_arithmetic, check_xml_and_pdf, file_sha256
+    from data_engine.xml_renderer import render_invoice_xml
 
     out_root = Path(out_root_str)
     errors: list[str] = []

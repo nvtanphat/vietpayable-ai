@@ -1,3 +1,4 @@
+import { formatVndExact } from "./decimal";
 import type {
   AuthSession,
   GlobalAuditRow,
@@ -28,13 +29,7 @@ export type {
 } from "./types";
 
 export function formatVnd(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined || String(raw).trim() === "") return "—";
-  const text = String(raw).trim();
-  const neg = text.startsWith("-");
-  const clean = neg ? text.slice(1) : text;
-  const [intPart] = clean.split(".");
-  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
-  return `${neg ? "-" : ""}${grouped} ₫`;
+  return formatVndExact(raw);
 }
 
 function authHeaders(token: string): Record<string, string> {
@@ -53,11 +48,22 @@ async function readErrorMessage(resp: Response, fallback = "Yêu cầu thất b�
   return raw;
 }
 
-export async function fetchReasonCodes(): Promise<string[]> {
+export async function fetchHealthPolicy(): Promise<{ reasonCodes: string[]; blockingApprovalCodes: string[] }> {
   const resp = await fetch("/api/health");
-  if (!resp.ok) return [];
-  const data = (await resp.json()) as { extra?: { reason_codes?: string[] } };
-  return Array.isArray(data.extra?.reason_codes) ? data.extra.reason_codes : [];
+  if (!resp.ok) return { reasonCodes: [], blockingApprovalCodes: [] };
+  const data = (await resp.json()) as {
+    extra?: { reason_codes?: string[]; blocking_approval_codes?: string[] };
+  };
+  return {
+    reasonCodes: Array.isArray(data.extra?.reason_codes) ? data.extra.reason_codes : [],
+    blockingApprovalCodes: Array.isArray(data.extra?.blocking_approval_codes)
+      ? data.extra.blocking_approval_codes
+      : [],
+  };
+}
+
+export async function fetchReasonCodes(): Promise<string[]> {
+  return (await fetchHealthPolicy()).reasonCodes;
 }
 
 export async function loginUser(username: string, password: string): Promise<AuthSession> {

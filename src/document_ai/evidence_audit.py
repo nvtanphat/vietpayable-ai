@@ -66,7 +66,12 @@ class FieldEvidenceResult:
 def _union_poly(tokens: list[TextToken]) -> list[list[float]]:
     xs = [p[0] for t in tokens for p in t.polygon]
     ys = [p[1] for t in tokens for p in t.polygon]
-    return [[round(min(xs), 2), round(min(ys), 2)], [round(max(xs), 2), round(min(ys), 2)], [round(max(xs), 2), round(max(ys), 2)], [round(min(xs), 2), round(max(ys), 2)]]
+    return [
+        [round(min(xs), 2), round(min(ys), 2)],
+        [round(max(xs), 2), round(min(ys), 2)],
+        [round(max(xs), 2), round(max(ys), 2)],
+        [round(min(xs), 2), round(max(ys), 2)],
+    ]
 
 
 def _parse_money(raw: str) -> Decimal | None:
@@ -85,15 +90,38 @@ def _compact_digits(text: str) -> str:
     return "".join(ch for ch in normalize_text_nfc(text) if ch.isalnum())
 
 
+def _strip_ocr_id(raw: str) -> str:
+    """Strip OCR-glued outer punctuation and short label prefixes without altering digits."""
+    s = normalize_identifier(raw).strip(".,:;()[]{}\"'`|")
+    for prefix in ("Số:", "So:", "KH:", "Kýhiệu:", "PO:", "MST:", "No:"):
+        if s.lower().startswith(prefix.lower()):
+            s = s[len(prefix) :].strip(".,:;()[]{}\"'`| ")
+    return s
+
+
 def _match_single_token(field_name: str, pred_val: str, tok_text: str) -> bool:
     if field_name in _NUMERIC_FIELDS:
         pn, tn = _parse_money(pred_val), _parse_money(tok_text)
         return pn is not None and tn is not None and abs(pn - tn) <= Decimal("1")
     if field_name in _ID_FIELDS:
-        return normalize_identifier(pred_val) == normalize_identifier(tok_text)
+        return normalize_identifier(pred_val) == _strip_ocr_id(tok_text)
     if field_name == "invoice_date":
         return normalize_text_nfc(pred_val) in normalize_text_nfc(tok_text)
     return _compact_digits(pred_val).lower() == _compact_digits(tok_text).lower()
+
+
+def _match_adjacent_id(pred_val: str, tokens: list[TextToken]) -> list[TextToken]:
+    """Match IDs split across 2 adjacent OCR tokens on the same page (e.g. 'PO-' + '00876')."""
+    target = normalize_identifier(pred_val)
+    by_page: dict[int, list[TextToken]] = {}
+    for t in tokens:
+        by_page.setdefault(t.page, []).append(t)
+    for page_toks in by_page.values():
+        for i in range(len(page_toks) - 1):
+            a, b = _strip_ocr_id(page_toks[i].text), _strip_ocr_id(page_toks[i + 1].text)
+            if a and b and (a + b) == target:
+                return [page_toks[i], page_toks[i + 1]]
+    return []
 
 
 def _match_token_span(pred_val: str, tokens: list[TextToken], min_ratio: float) -> list[TextToken]:
@@ -131,25 +159,43 @@ def verify_pred_against_tokens(
             results[fname] = FieldEvidenceResult(fname, "missing", False, source_kind, reason="empty_prediction")
             continue
         if not tokens:
-            results[fname] = FieldEvidenceResult(fname, "unverified", False, "unavailable", reason="no_independent_tokens")
+            results[fname] = FieldEvidenceResult(
+                fname, "unverified", False, "unavailable", reason="no_independent_tokens"
+            )
             continue
         pval = normalize_text_nfc(str(raw))
         hits = [t for t in tokens if _match_single_token(fname, pval, t.text)]
         if hits:
             hit = hits[0]
             results[fname] = FieldEvidenceResult(
-                fname, "verified_spatial", True, source_kind,
-                page=hit.page, polygon=hit.polygon, token_ids=[h.token_id for h in hits[:3]],
-                confidence=hit.confidence, reason="token_match" if len(hits) == 1 else "multi_token_match",
+                fname,
+                "verified_spatial",
+                True,
+                source_kind,
+                page=hit.page,
+                polygon=hit.polygon,
+                token_ids=[h.token_id for h in hits[:3]],
+                confidence=hit.confidence,
+                reason="token_match" if len(hits) == 1 else "multi_token_match",
             )
             continue
-        span = _match_token_span(pval, tokens, min_ratio) if fname == "seller_name" else []
+        span = (
+            _match_token_span(pval, tokens, min_ratio)
+            if fname == "seller_name"
+            else (_match_adjacent_id(pval, tokens) if fname in _ID_FIELDS else [])
+        )
         if span:
             mean_c = round(sum(t.confidence for t in span) / len(span), 4)
             results[fname] = FieldEvidenceResult(
-                fname, "verified_spatial", True, source_kind,
-                page=span[0].page, polygon=_union_poly(span), token_ids=[t.token_id for t in span],
-                confidence=mean_c, reason="span_match",
+                fname,
+                "verified_spatial",
+                True,
+                source_kind,
+                page=span[0].page,
+                polygon=_union_poly(span),
+                token_ids=[t.token_id for t in span],
+                confidence=mean_c,
+                reason="span_match",
             )
             continue
         results[fname] = FieldEvidenceResult(fname, "unverified", False, source_kind, reason="no_matching_token_span")
@@ -171,8 +217,12 @@ def verify_xml_evidence(xml_bytes: bytes, doc_dict: dict[str, Any]) -> dict[str,
         if fnode is not None and fnode.evidence.xml_path and fnode.raw is not None:
             ok = normalize_text_nfc(str(fnode.normalized or fnode.raw)) == normalize_text_nfc(str(pval))
             out[fname] = FieldEvidenceResult(
-                fname, "verified_xml" if ok else "unverified", ok, "xml_path",
-                xml_path=fnode.evidence.xml_path, confidence=1.0 if ok else 0.0,
+                fname,
+                "verified_xml" if ok else "unverified",
+                ok,
+                "xml_path",
+                xml_path=fnode.evidence.xml_path,
+                confidence=1.0 if ok else 0.0,
                 reason="xml_path_match" if ok else "xml_value_mismatch",
             )
         else:

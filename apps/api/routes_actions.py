@@ -10,7 +10,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
 
 from apps.api.auth import create_access_token, get_settings, require_approver, require_user, verify_password
-from apps.api.invoice_helpers import invoice_row_to_export_record
+from apps.api.invoice_helpers import check_approval_blockers, invoice_row_to_export_record
 from apps.api.schemas import ApproveRequest, BatchExportRequest, LoginRequest, RejectRequest, RematchRequest
 from domain.config import RuntimeSettings
 from integrations.erpnext import ErpIntegrationError, ErpNextClient
@@ -39,13 +39,16 @@ def approve_invoice(
     settings: RuntimeSettings = Depends(get_settings),
 ) -> dict[str, Any]:
     with get_conn(settings) as conn:
-        cur = conn.execute("SELECT id, status, version FROM invoices WHERE id = %s FOR UPDATE", (invoice_id,)).fetchone()
+        cur = conn.execute("SELECT * FROM invoices WHERE id = %s FOR UPDATE", (invoice_id,)).fetchone()
         if not cur:
             raise HTTPException(status_code=404, detail="Invoice not found")
         if int(cur["version"]) != body.expected_version:
             raise HTTPException(status_code=409, detail="Optimistic lock conflict; refresh invoice")
         if str(cur["status"]) not in ("needs_review", "ready_for_approval"):
             raise HTTPException(status_code=409, detail=f"Cannot approve invoice in status '{cur['status']}'")
+        blockers = check_approval_blockers(dict(cur))
+        if blockers:
+            raise HTTPException(status_code=409, detail=f"Approval blocked by business errors: {', '.join(blockers)}")
         conn.execute(
             "UPDATE invoices SET status = 'approved', approved_by = %s, approved_at = NOW(), "
             "version = version + 1, updated_at = NOW() WHERE id = %s",

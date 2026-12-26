@@ -59,9 +59,13 @@ def merge_line_item_edits(
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Validate and apply user-edited line items while preserving existing evidence spans."""
     by_id = {str(ln.get("row_id") or i): ln for i, ln in enumerate(existing_lines, start=1)}
+    seen_ids: set[str] = set()
     updated: list[dict[str, Any]] = []
     for idx, ed in enumerate(edits, start=1):
         rid = str(ed.row_id or idx).strip() or str(idx)
+        if rid in seen_ids:
+            raise HTTPException(status_code=400, detail=f"Duplicate line item row_id: {rid}")
+        seen_ids.add(rid)
         prev = by_id.get(rid, {})
         row: dict[str, Any] = {
             "row_id": rid,
@@ -78,6 +82,28 @@ def merge_line_item_edits(
                 row[link_key] = prev[link_key]
         updated.append(row)
     return updated, existing_lines
+
+
+def check_approval_blockers(inv: dict[str, Any]) -> list[str]:
+    """Return blocking reason codes or missing critical fields prohibiting approval."""
+    from domain.config import load_yaml
+
+    blocking_cfg = set(load_yaml("configs/matching_policy.yaml").get("blocking_approval_codes", []))
+    found = [str(c) for c in (inv.get("reason_codes_json") or []) if str(c) in blocking_cfg]
+    for f in ("invoice_number", "invoice_date", "seller_tax_id", "total_amount"):
+        val = inv.get(f)
+        if val is None or str(val).strip() == "":
+            found.append(f"MISSING_{f.upper()}")
+    sub, tax, tot = inv.get("subtotal_amount"), inv.get("total_tax_amount"), inv.get("total_amount")
+    if (
+        sub is not None
+        and tax is not None
+        and tot is not None
+        and abs((Decimal(str(sub)) + Decimal(str(tax))) - Decimal(str(tot))) > Decimal("1")
+        and "ARITHMETIC_MISMATCH" not in found
+    ):
+        found.append("ARITHMETIC_MISMATCH")
+    return sorted(set(found))
 
 
 def invoice_row_to_export_record(inv: dict[str, Any]) -> dict[str, Any]:

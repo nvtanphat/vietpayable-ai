@@ -8,6 +8,17 @@ export const STATUS_VI: Record<string, string> = {
   failed: "Lỗi xử lý",
 };
 
+export const ACTION_VI: Record<string, string> = {
+  uploaded: "Tải lên",
+  extracted: "Trích xuất",
+  user_corrected: "Chỉnh sửa",
+  rematched: "Đối soát lại",
+  approved: "Duyệt hóa đơn",
+  rejected: "Từ chối",
+  retried: "Xử lý lại",
+  erp_draft_created: "Tạo nháp ERPNext",
+};
+
 export const MATCH_VI: Record<string, string> = {
   matched: "Khớp PO",
   partial_receipt_ok: "Nhận một phần",
@@ -52,30 +63,23 @@ export function visibleWarningCodes(codes: string[] | null | undefined): string[
   return (codes ?? []).filter((c) => c !== "MATCHED" && c !== "PARTIAL_RECEIPT_OK");
 }
 
+import { decEqual, formatAmountExact, parseExactDecimal, stripAmountFormatting } from "./decimal";
+
+export { stripAmountFormatting };
+
 export function formatAmountInput(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined || String(raw).trim() === "") return "";
-  const text = String(raw).trim();
-  const neg = text.startsWith("-");
-  const clean = neg ? text.slice(1) : text;
-  const [intPart] = clean.split(".");
-  if (!/^\d+$/.test(intPart)) return text;
-  return `${neg ? "-" : ""}${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+  return formatAmountExact(raw);
 }
 
-export function stripAmountFormatting(formatted: string): string {
-  return formatted.replace(/[.\s₫]/g, "").replace(",", ".");
-}
-
-/** Compare extracted original vs editable value numerically so "100" equals "100.00". */
+/** Compare extracted original vs editable value using exact BigInt decimals. */
 export function valuesEqual(a: string, b: string): boolean {
   const sa = a.trim();
   const sb = b.trim();
   if (sa === sb) return true;
   if (!sa || !sb) return false;
-  const numPattern = /^-?\d+(\.\d+)?$/;
-  if (numPattern.test(sa) && numPattern.test(sb)) {
-    return Number(sa) === Number(sb);
-  }
+  const da = parseExactDecimal(sa);
+  const db = parseExactDecimal(sb);
+  if (da && db) return decEqual(da, db);
   return false;
 }
 

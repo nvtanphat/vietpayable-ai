@@ -44,11 +44,39 @@ FULL_SCHEMA_HEADER_FIELDS = (
     "total_amount",
 )
 LINE_ITEM_EXTRACTED_COLS = ("sku", "description", "uom", "quantity", "unit_price", "line_amount", "vat_rate")
-LINE_ITEM_FULL_COLS = ("sku", "description", "uom", "quantity", "unit_price", "discount_rate", "discount_amount", "line_amount", "vat_rate", "vat_amount")
-_MONEY_FIELDS = {"subtotal_amount", "total_tax_amount", "total_amount", "unit_price", "discount_amount", "line_amount", "vat_amount"}
+LINE_ITEM_FULL_COLS = (
+    "sku",
+    "description",
+    "uom",
+    "quantity",
+    "unit_price",
+    "discount_rate",
+    "discount_amount",
+    "line_amount",
+    "vat_rate",
+    "vat_amount",
+)
+_MONEY_FIELDS = {
+    "subtotal_amount",
+    "total_tax_amount",
+    "total_amount",
+    "unit_price",
+    "discount_amount",
+    "line_amount",
+    "vat_amount",
+}
 _RATE_FIELDS = {"vat_rate", "discount_rate"}
 _QTY_FIELDS = {"quantity"}
-_ID_FIELDS = {"invoice_form", "invoice_series", "invoice_number", "po_reference", "seller_tax_id", "buyer_tax_id", "sku", "currency"}
+_ID_FIELDS = {
+    "invoice_form",
+    "invoice_series",
+    "invoice_number",
+    "po_reference",
+    "seller_tax_id",
+    "buyer_tax_id",
+    "sku",
+    "currency",
+}
 
 
 def _tolerances() -> tuple[Decimal, Decimal, Decimal]:

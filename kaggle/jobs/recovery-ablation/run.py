@@ -138,7 +138,8 @@ def main() -> None:
     for r in cohort:
         views = [resize_to_max_pixels(im, max(180_000, 1_048_576 // min(2, len(r["pages"]))))[0] for im in load_pages(r)[:2]]
         res = infer_qwen_vl(model, processor, views, max_pixels=1_048_576 // len(views), max_new_tokens=2048, prompt=EXTRACTION_PROMPT)
-        b0_preds.append(res); b0_lats.append(res["latency_ms"])
+        b0_preds.append(res)
+        b0_lats.append(res["latency_ms"])
     exp_b0 = _eval_records(cohort, b0_preds, b0_lats, data_root)
     print(f"B0_OVERALL={json.dumps(exp_b0['taxonomy']['overall'])}", flush=True)
 
@@ -147,7 +148,8 @@ def main() -> None:
     b1_preds, b1_lats = [], []
     for r in cohort:
         res = extract_document_page_aware(load_pages(r), infer_fn, cfg_b1, proactive_multipage_bands=2)
-        b1_preds.append(res); b1_lats.append(res["latency_ms"])
+        b1_preds.append(res)
+        b1_lats.append(res["latency_ms"])
     exp_b1 = _eval_records(cohort, b1_preds, b1_lats, data_root)
     print(f"B1_OVERALL={json.dumps(exp_b1['taxonomy']['overall'])}", flush=True)
 
@@ -156,7 +158,8 @@ def main() -> None:
     b2_preds, b2_lats = [], []
     for r in mp_only:
         res = extract_document_page_aware(load_pages(r), infer_fn, cfg_b2, proactive_multipage_bands=2)
-        b2_preds.append(res); b2_lats.append(res["latency_ms"])
+        b2_preds.append(res)
+        b2_lats.append(res["latency_ms"])
     exp_b2 = _eval_records(mp_only, b2_preds, b2_lats, data_root)
     print(f"B2_MP={json.dumps(exp_b2['taxonomy']['overall'])}", flush=True)
 
@@ -164,7 +167,8 @@ def main() -> None:
     c1_preds, c1_lats = [], []
     for r in img_only:
         res = infer_qwen_vl(model, processor, load_pages(r, deskew_only=True)[:1], max_pixels=1_048_576, max_new_tokens=2048, prompt=EXTRACTION_PROMPT)
-        c1_preds.append(res); c1_lats.append(res["latency_ms"])
+        c1_preds.append(res)
+        c1_lats.append(res["latency_ms"])
     exp_c1 = _eval_records(img_only, c1_preds, c1_lats, data_root)
     print(f"C1_DESKEW={json.dumps(exp_c1['taxonomy']['overall'])}", flush=True)
 
@@ -172,7 +176,8 @@ def main() -> None:
     c2_preds, c2_lats = [], []
     for r in img_only:
         res = infer_qwen_vl(model, processor, load_pages(r)[:1], max_pixels=1_572_864, max_new_tokens=2048, prompt=EXTRACTION_PROMPT)
-        c2_preds.append(res); c2_lats.append(res["latency_ms"])
+        c2_preds.append(res)
+        c2_lats.append(res["latency_ms"])
     exp_c2 = _eval_records(img_only, c2_preds, c2_lats, data_root)
     print(f"C2_HIRES={json.dumps(exp_c2['taxonomy']['overall'])}", flush=True)
 

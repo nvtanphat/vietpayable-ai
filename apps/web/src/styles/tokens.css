@@ -1,0 +1,47 @@
+:root {
+  --forest: #173c34;
+  --forest-hover: #102b25;
+  --forest-active: #274f46;
+  --forest-tint: #edf3f0;
+  --ivory: #f5f4ef;
+  --surface: #ffffff;
+  --surface-sub: #f9f8f4;
+  --border: #d9d6cc;
+  --border-input: #cac7bc;
+  --divider: #eceae2;
+  --ink: #1a2421;
+  --ink-2: #36423e;
+  --muted: #5d6864;
+  --ok: #1f6e43;
+  --ok-tint: #edf5f0;
+  --warn: #a05811;
+  --warn-bg: #fcf4e6;
+  --warn-line: #e4c694;
+  --err: #9e2a2b;
+  --err-bg: #faeded;
+  --err-line: #e2b8b8;
+  --viewer-bar: #444a4b;
+  --viewer-mat: #6f7576;
+  --font: "Be Vietnam Pro", "Segoe UI", system-ui, -apple-system, sans-serif;
+  --mono: ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+
+* { box-sizing: border-box; }
+html, body {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  font-family: var(--font);
+  color: var(--ink);
+  background: var(--ivory);
+  font-size: 13.5px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+body { display: flex; flex-direction: column; overflow: hidden; }
+#root { flex: 1; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
+button, input, select { font: inherit; }
+button:focus-visible, input:focus-visible, select:focus-visible {
+  outline: 2px solid var(--forest);
+  outline-offset: 1px;
+}

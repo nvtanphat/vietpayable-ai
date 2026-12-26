@@ -148,7 +148,11 @@ def main() -> None:
                 model = model.merge_and_unload()
                 model.eval()
                 meta["merged_fp16"] = True
-            lat = measure_latency_ms(lambda: infer_qwen_vl(model, processor, [sample_img], max_pixels, max_new_tokens=512), warmup=1, repeats=3)
+            lat = measure_latency_ms(
+                lambda m=model, p=processor: infer_qwen_vl(m, p, [sample_img], max_pixels, max_new_tokens=512),
+                warmup=1,
+                repeats=3,
+            )
             modes[mode_name] = {
                 "load_meta": meta,
                 "latency": lat,

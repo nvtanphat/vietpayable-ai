@@ -20,8 +20,8 @@ WORK_DATA = Path("/tmp/vp_pp_data")
 
 def _worker(args: tuple[list[dict[str, Any]], str]) -> list[dict[str, Any]]:
     items, src_str = args
-    os.environ["FLAGS_use_mkldnn"] = "0"
-    os.environ["FLAGS_enable_pir_api"] = "0"
+    os.environ["FLAGS_use_mkldnn"] = "0"  # noqa: SIM112 (PaddlePaddle reads lowercase flag)
+    os.environ["FLAGS_enable_pir_api"] = "0"  # noqa: SIM112 (PaddlePaddle reads lowercase flag)
     os.environ["VIETPAYABLE_ROOT"] = src_str
     sys.path.insert(0, str(Path(src_str) / "src"))
     from paddleocr import PaddleOCR
@@ -63,7 +63,11 @@ def main() -> None:
     sys.path.insert(0, str(WORK_SRC / "src"))
     os.environ["VIETPAYABLE_ROOT"] = str(WORK_SRC)
 
-    from document_ai.eval.benchmark_helpers import gold_view_from_canonical, locate_source_and_dataset, select_stratified_dev_cohort
+    from document_ai.eval.benchmark_helpers import (
+        gold_view_from_canonical,
+        locate_source_and_dataset,
+        select_stratified_dev_cohort,
+    )
     from document_ai.eval.error_analysis import summarize_with_taxonomy
 
     _, data_root = locate_source_and_dataset(WORK_SRC, WORK_DATA)

@@ -58,7 +58,7 @@ export function PoMatchTab({
 
       {!locked && (
         <div className="rematch-bar">
-          <label htmlFor="po-pick" style={{ fontSize: 12, fontWeight: 500, color: "#334155" }}>Đơn mua hàng đối soát</label>
+          <label htmlFor="po-pick" style={{ fontSize: 12, fontWeight: 500, color: "var(--ink-2)" }}>Đơn mua hàng đối soát</label>
           <select id="po-pick" value={selectedPo} onChange={(e) => setSelectedPo(e.target.value)}>
             <option value="">Không gắn PO</option>
             {choiceList.map((po) => <option key={po} value={po}>{po}</option>)}
@@ -69,14 +69,14 @@ export function PoMatchTab({
         </div>
       )}
 
-      <div className="table-scroll" style={{ border: "1px solid #e2e8f0", borderRadius: 5 }}>
+      <div className="table-scroll" style={{ border: "1px solid var(--border)", borderRadius: 5 }}>
         <table className="ledger-table">
           <thead>
             <tr><th>Dòng</th><th>Mã hàng</th><th className="num">SL đủ ĐK</th><th className="num">SL HĐ</th><th className="num">Lệch SL</th><th className="num">Lệch giá</th><th>Kết quả</th></tr>
           </thead>
           <tbody>
             {matchLines.length === 0 ? (
-              <tr><td colSpan={7} style={{ textAlign: "center", padding: 20, color: "#64748b" }}>Chưa có dữ liệu đối soát đơn mua hàng cho hóa đơn này.</td></tr>
+              <tr><td colSpan={7} style={{ textAlign: "center", padding: 20, color: "var(--muted)" }}>Chưa có dữ liệu đối soát đơn mua hàng cho hóa đơn này.</td></tr>
             ) : matchLines.map((ml, i) => (
               <tr key={i}>
                 <td>{ml.invoice_line_id}</td>

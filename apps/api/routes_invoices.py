@@ -222,6 +222,20 @@ def correct_fields(
             params.append(json.dumps(cur_ext, ensure_ascii=False))
             old_vals["line_items_count"] = str(len(prev_lines))
             new_vals["line_items_count"] = str(len(merged_lines))
+        # Clear stale ARITHMETIC_MISMATCH after user balances header totals (keep other warnings).
+        from decimal import Decimal
+
+        sub_v = body.updates.get("subtotal_amount", cur["subtotal_amount"])
+        tax_v = body.updates.get("total_tax_amount", cur["total_tax_amount"])
+        tot_v = body.updates.get("total_amount", cur["total_amount"])
+        cur_codes = list(cur["reason_codes_json"] or [])
+        if sub_v is not None and tax_v is not None and tot_v is not None:
+            if abs((Decimal(str(sub_v)) + Decimal(str(tax_v))) - Decimal(str(tot_v))) <= Decimal("1"):
+                cur_codes = [c for c in cur_codes if c != "ARITHMETIC_MISMATCH"]
+            elif "ARITHMETIC_MISMATCH" not in cur_codes:
+                cur_codes.append("ARITHMETIC_MISMATCH")
+            set_parts.append("reason_codes_json = %s::jsonb")
+            params.append(json.dumps(sorted(set(cur_codes))))
         set_sql = ", ".join(set_parts) + (", " if set_parts else "")
         params.append(invoice_id)
         # original_extracted_json stays untouched so original AI prediction vs human edit remain separated.

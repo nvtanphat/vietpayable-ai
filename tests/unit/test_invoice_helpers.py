@@ -42,6 +42,33 @@ def test_merge_line_item_edits_validates_decimal_and_preserves_evidence() -> Non
         merge_line_item_edits(existing, bad)
     assert exc.value.status_code == 400
 
+    dup = [LineItemEditIn(row_id="2", description="A"), LineItemEditIn(row_id="2", description="B")]
+    with pytest.raises(HTTPException) as exc2:
+        merge_line_item_edits(existing, dup)
+    assert exc2.value.status_code == 400
+    assert "Duplicate line item row_id" in str(exc2.value.detail)
+
+
+def test_approval_blockers_catch_business_errors_and_math_mismatch() -> None:
+    from apps.api.invoice_helpers import check_approval_blockers
+
+    bad_inv = {
+        "invoice_number": "0001", "invoice_date": "2026-06-15", "seller_tax_id": "9999000001",
+        "subtotal_amount": "10000", "total_tax_amount": "800", "total_amount": "11800",
+        "reason_codes_json": ["DUPLICATE_INVOICE", "HUMAN_REVIEW_VLM_ROUTE"],
+    }
+    blockers = check_approval_blockers(bad_inv)
+    assert "DUPLICATE_INVOICE" in blockers
+    assert "ARITHMETIC_MISMATCH" in blockers
+    assert "HUMAN_REVIEW_VLM_ROUTE" not in blockers
+
+    ok_inv = {
+        "invoice_number": "0001", "invoice_date": "2026-06-15", "seller_tax_id": "9999000001",
+        "subtotal_amount": "10000", "total_tax_amount": "800", "total_amount": "10800",
+        "reason_codes_json": ["HUMAN_REVIEW_VLM_ROUTE", "MATCHED"],
+    }
+    assert check_approval_blockers(ok_inv) == []
+
 
 def test_invoice_row_to_export_record_formats_cleanly() -> None:
     row = {

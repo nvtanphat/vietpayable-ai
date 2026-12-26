@@ -35,7 +35,7 @@ def main() -> None:
     import torch
     from PIL import Image
 
-    from document_ai.eval.benchmark_helpers import gold_view_from_canonical, locate_source_and_dataset, load_split_rows
+    from document_ai.eval.benchmark_helpers import gold_view_from_canonical, load_split_rows, locate_source_and_dataset
     from document_ai.eval.error_analysis import evidence_support_from_text, summarize_with_taxonomy
     from document_ai.eval.sft_trainer import _doc_source_text
     from document_ai.page_pipeline import PageExtractionConfig, extract_document_page_aware

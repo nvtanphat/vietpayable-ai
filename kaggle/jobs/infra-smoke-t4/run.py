@@ -81,6 +81,7 @@ def probe_qlora_nf4_resume() -> dict[str, Any]:
     """Smoke-test NF4 4-bit forward/backward + LoRA-style adapter save/resume on T4."""
     import subprocess
     import sys
+
     import torch
 
     if not torch.cuda.is_available():

@@ -143,3 +143,41 @@ def test_full_canonical_duplicate_rows_does_not_flag_legit_repeats() -> None:
     ev = evaluate_predictions([{"gold": gold, "pred": pred, "schema_valid": True, "evidence_supported": {}}])
     assert ev["line_item_extracted_detail"]["duplicate_rows"] == 0
     assert ev["line_item_full_canonical_detail"]["duplicate_rows"] == 0
+
+
+def test_ocr_punctuation_and_split_id_matching_strict() -> None:
+    """OCR punctuation/splits match exact IDs, while wrong digits are rejected."""
+    toks = [
+        TextToken("t1", 1, "Số:0002005,", [[10, 10], [80, 10], [80, 22], [10, 22]], 0.9, "tesseract_ocr"),
+        TextToken("t2", 1, "PO-", [[10, 30], [35, 30], [35, 42], [10, 42]], 0.88, "tesseract_ocr"),
+        TextToken("t3", 1, "00876", [[36, 30], [75, 30], [75, 42], [36, 42]], 0.91, "tesseract_ocr"),
+    ]
+    ev = verify_pred_against_tokens(
+        {"invoice_number": "0002005", "po_reference": "PO-00876", "seller_tax_id": "0002006"},
+        toks,
+        "tesseract_ocr",
+        ("invoice_number", "po_reference", "seller_tax_id"),
+    )
+    assert ev["invoice_number"].supported is True
+    assert ev["po_reference"].supported is True
+    assert ev["seller_tax_id"].supported is False
+
+
+def test_risk_coverage_counts_full_schema_false_accepts() -> None:
+    """A non-critical header error on an auto-ready doc must count as full-schema FA."""
+    from document_ai.eval.detailed_report import compute_risk_coverage
+
+    gold = {
+        "invoice_series": "C26TAA", "invoice_number": "0001", "invoice_date": "2026-06-15",
+        "seller_tax_id": "9999000001", "subtotal_amount": "10000", "total_tax_amount": "800",
+        "total_amount": "10800",
+        "line_items": [{"row_id": "1", "sku": "A", "description": "X", "uom": "cai", "quantity": "1", "unit_price": "10000", "line_amount": "10000", "vat_rate": "0.08"}],
+    }
+    rec = {
+        "gold": gold, "pred": {**gold, "invoice_series": "C26TZZ"},
+        "schema_valid": True, "evidence_supported": {},
+        "auto_ready": True, "reliability_score": 0.98, "reliability_kind": "heuristic",
+    }
+    rc = compute_risk_coverage([rec])
+    assert rc["auto_ready_false_accepts"] == 1
+    assert rc["auto_ready_critical_false_accepts"] == 0

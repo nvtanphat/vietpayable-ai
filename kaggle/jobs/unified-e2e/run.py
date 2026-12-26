@@ -103,12 +103,19 @@ def main() -> None:
     if work_src.exists():
         shutil.rmtree(work_src)
     shutil.copytree(sorted(Path("/kaggle/input").rglob("source_manifest.json"))[0].parent / "vietpayable_src", work_src)
-    sys.path.insert(0, str(work_src / "src")); sys.path.insert(0, str(work_src))
+    sys.path.insert(0, str(work_src / "src"))
+    sys.path.insert(0, str(work_src))
     os.environ["VIETPAYABLE_ROOT"] = str(work_src)
 
     from document_ai.eval.benchmark_helpers import locate_source_and_dataset
     from domain.values import normalize_uom
-    from integrations.erpnext_bootstrap import BENCH_DIR, SITE, bootstrap_erpnext_site, install_erpnext_system_deps, seed_erpnext_from_spec
+    from integrations.erpnext_bootstrap import (
+        BENCH_DIR,
+        SITE,
+        bootstrap_erpnext_site,
+        install_erpnext_system_deps,
+        seed_erpnext_from_spec,
+    )
     from integrations.unified_e2e_checks import run_unified_playwright_flow
 
     _, data_root = locate_source_and_dataset(work_src, work_data)
@@ -178,7 +185,8 @@ def main() -> None:
         base_url = f"http://127.0.0.1:{api_port}"
         for _ in range(40):
             try:
-                urllib.request.urlopen(f"{base_url}/api/health", timeout=2); break
+                urllib.request.urlopen(f"{base_url}/api/health", timeout=2)
+                break
             except Exception:
                 time.sleep(0.5)
         pw_checks = run_unified_playwright_flow(base_url, "e2e_approver", pw_plain, {"xml": xml_ok, "mp_pdf": mp_pdf, "bad_xml": xml_bad, "photo_png": photo_png}, DEMO_DIR)
@@ -191,12 +199,28 @@ def main() -> None:
             dup = erp.create_draft_purchase_invoice({"supplier": seed["supplier"], "bill_date": p_canon["invoice_date"], "currency": "VND", "items": [{"item_code": it["sku"], "qty": it["qty"], "rate": it["rate"]} for it in seed["items"]]}, external_ref=ext_ref)
             idemp_ok = bool(dup.already_existed and dup.draft_id == ui_draft_id)
             rb = erp.fetch_purchase_invoice(ui_draft_id)
-            readback = {"name": rb.get("name"), "docstatus": rb.get("docstatus"), "supplier": rb.get("supplier"), "grand_total": rb.get("grand_total"), "item_codes": [x.get("item_code") for x in rb.get("items") or []]}
+            expected_gt = float(p_canon["total_amount"])
+            readback = {
+                "name": rb.get("name"),
+                "docstatus": rb.get("docstatus"),
+                "supplier": rb.get("supplier"),
+                "net_total": rb.get("net_total"),
+                "total_taxes_and_charges": rb.get("total_taxes_and_charges"),
+                "grand_total": rb.get("grand_total"),
+                "expected_grand_total": expected_gt,
+                "grand_total_matches": abs(float(rb.get("grand_total") or 0) - expected_gt) <= 1.0,
+                "taxes_count": len(rb.get("taxes") or []),
+                "item_codes": [x.get("item_code") for x in rb.get("items") or []],
+                "item_qtys": [x.get("qty") for x in rb.get("items") or []],
+            }
     finally:
-        api_p.terminate(); wrk_p.terminate(); erp_srv.terminate()
+        api_p.terminate()
+        wrk_p.terminate()
+        erp_srv.terminate()
         _run(["su", "-", "postgres", "-c", f"{pg_bin}/pg_ctl -D {pg_data} stop -m fast"])
 
     db_row = _run(["su", "-", "frappe", "-c", f"cd {BENCH_DIR} && bench --site {SITE} mariadb -N -e \"SELECT COUNT(*), docstatus FROM \\`tabPurchase Invoice\\` GROUP BY docstatus;\""], timeout=30).stdout.strip()
+    vat_ok = bool(readback.get("grand_total_matches"))
     report = {
         "gate": "PHASE-4-9-UNIFIED-PHOTO-TO-ERP-E2E",
         "source_photo_doc": p_canon["document_id"],
@@ -206,7 +230,7 @@ def main() -> None:
         "erp_readback": readback,
         "mariadb_purchase_invoices_count_docstatus": db_row,
         "adapter_dir": adapter_dir,
-        "status": "PASS" if (pg_test.returncode == 0 and pw_checks["status"] == "PASS" and idemp_ok and db_row == "1\t0" and readback.get("docstatus") == 0) else "FAIL",
+        "status": "PASS" if (pg_test.returncode == 0 and pw_checks["status"] == "PASS" and idemp_ok and vat_ok and db_row == "1\t0" and readback.get("docstatus") == 0) else "FAIL",
         "elapsed_seconds": round(time.perf_counter() - t0, 2),
         "elapsed_gpu_hours": round((time.perf_counter() - t0) / 3600.0, 4),
     }

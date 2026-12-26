@@ -45,8 +45,15 @@ def create_app() -> FastAPI:
         erp_ready = bool(cfg.erpnext_base_url and cfg.erpnext_api_key and cfg.erpnext_api_secret)
         from domain.config import load_yaml
 
-        reason_codes = list(load_yaml("configs/matching_policy.yaml").get("reason_codes", []))
-        return HealthResponse(status="ok" if db_state == "ok" else "degraded", database=db_state, erpnext_configured=erp_ready, extra={"reason_codes": reason_codes})
+        mpol = load_yaml("configs/matching_policy.yaml")
+        reason_codes = list(mpol.get("reason_codes", []))
+        blocking_codes = list(mpol.get("blocking_approval_codes", []))
+        return HealthResponse(
+            status="ok" if db_state == "ok" else "degraded",
+            database=db_state,
+            erpnext_configured=erp_ready,
+            extra={"reason_codes": reason_codes, "blocking_approval_codes": blocking_codes},
+        )
 
     dist = repo_root() / "apps" / "web" / "dist"
     if dist.is_dir():

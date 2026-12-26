@@ -1,21 +1,11 @@
 import { useEffect, useState } from "react";
 import { GlobalAuditRow, fetchAuditLogs } from "../../api";
+import { ACTION_VI } from "../../labels";
 
 interface Props {
   token: string;
   onOpenInvoice: (id: number) => void;
 }
-
-const ACTION_VI: Record<string, string> = {
-  uploaded: "Tải lên",
-  extracted: "Trích xuất",
-  user_corrected: "Chỉnh sửa",
-  rematched: "Đối soát lại",
-  approved: "Duyệt hóa đơn",
-  rejected: "Từ chối",
-  retried: "Xử lý lại",
-  erp_draft_created: "Tạo nháp ERPNext",
-};
 
 export function AuditLogsView({ token, onOpenInvoice }: Props) {
   const [rows, setRows] = useState<GlobalAuditRow[]>([]);
@@ -75,9 +65,9 @@ export function AuditLogsView({ token, onOpenInvoice }: Props) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={5} style={{ textAlign: "center", padding: 28, color: "#64748b" }}>Đang tải...</td></tr>
+                <tr><td colSpan={5} style={{ textAlign: "center", padding: 28, color: "var(--muted)" }}>Đang tải...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={5} style={{ textAlign: "center", padding: 32, color: "#64748b" }}>Chưa có bản ghi nhật ký phù hợp.</td></tr>
+                <tr><td colSpan={5} style={{ textAlign: "center", padding: 32, color: "var(--muted)" }}>Chưa có bản ghi nhật ký phù hợp.</td></tr>
               ) : rows.map((r) => (
                 <tr key={r.id}>
                   <td style={{ whiteSpace: "nowrap", fontVariantNumeric: "tabular-nums" }}>{r.created_at}</td>

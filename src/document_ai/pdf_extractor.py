@@ -17,15 +17,24 @@ from domain.contracts import (
     InvoiceDocument,
     LineItemRecord,
 )
-from domain.values import normalize_identifier, normalize_text_nfc, normalize_uom, parse_decimal_locale
+from domain.values import (
+    normalize_identifier,
+    normalize_text_nfc,
+    normalize_uom,
+    parse_decimal_locale,
+    round_decimal,
+)
 
 _PATTERNS: dict[str, re.Pattern[str]] = {
+    "invoice_form": re.compile(r"Mẫu\s+số:\s*([A-Za-z0-9-]+)"),
     "invoice_number": re.compile(r"Số:\s*([A-Za-z0-9-]+)"),
     "invoice_series": re.compile(r"Ký hiệu:\s*([A-Za-z0-9-]+)"),
     "invoice_date": re.compile(r"Ngày:\s*(\d{4}-\d{2}-\d{2})"),
+    "currency": re.compile(r"Đơn\s+vị\s+tiền\s+tệ:\s*([A-Z]{3})"),
     "po_reference": re.compile(r"(?:Số\s+)?PO:\s*([A-Za-z0-9-]+)"),
     "seller_name": re.compile(r"Đơn vị bán(?:\s+hàng)?:\s*(.+?)\s*MST(?:\s+bán)?:"),
     "seller_tax_id": re.compile(r"Đơn vị bán(?:\s+hàng)?:.+?MST(?:\s+bán)?:\s*([0-9-]+)"),
+    "buyer_name": re.compile(r"(?:Đơn vị|Người)\s+mua(?:\s+hàng)?:\s*(.+?)\s*MST(?:\s+mua)?:"),
     "buyer_tax_id": re.compile(r"(?:Đơn vị|Người)\s+mua(?:\s+hàng)?:.+?MST(?:\s+mua)?:\s*([0-9-]+)"),
     "subtotal_amount": re.compile(r"Cộng tiền hàng(?:\s*\(chưa thuế\))?:\s*([0-9.,]+)"),
     "total_tax_amount": re.compile(r"(?:Tổng\s+)?[Tt]iền thuế GTGT:\s*([0-9.,]+)"),
@@ -131,6 +140,21 @@ def extract_from_digital_pdf(pdf_bytes: bytes, document_id: str) -> tuple[Invoic
             evidence=qty_field.evidence,
             confidence=qty_field.confidence,
         )
+        disc_rate_raw = row.cells.get("discount_rate")
+        disc_rate_field = _field_from_match(disc_rate_raw, "money", row.tokens, is_money=True)
+        vat_rate_field = _field_from_match(vat_raw, "money", row.tokens, is_money=True)
+        # vat_amount is rarely printed per row; mark DERIVED explicitly (never OBSERVED).
+        vat_amt_norm = (
+            round_decimal(amt_field.normalized * vat_rate_field.normalized, Decimal("1"))
+            if isinstance(amt_field.normalized, Decimal) and isinstance(vat_rate_field.normalized, Decimal)
+            else None
+        )
+        vat_amt_field = ExtractedField(
+            raw=str(vat_amt_norm) if vat_amt_norm is not None else None,
+            normalized=vat_amt_norm,
+            status=FieldStatus.PRESENT if vat_amt_norm is not None else FieldStatus.MISSING,
+            provenance=FieldProvenance.DERIVED,
+        )
         line_items.append(LineItemRecord(
             row_id=row.row_id,
             page=row.page,
@@ -139,21 +163,26 @@ def extract_from_digital_pdf(pdf_bytes: bytes, document_id: str) -> tuple[Invoic
             uom=ExtractedField(raw=uom_raw, normalized=normalize_uom(uom_raw) if uom_raw else None, status=FieldStatus.PRESENT if uom_raw else FieldStatus.MISSING, confidence=0.95),
             quantity=qty_field,
             unit_price=price_field,
+            discount_rate=disc_rate_field,
             discount_amount=disc_field,
             line_amount=amt_field,
-            vat_rate=_field_from_match(vat_raw, "money", row.tokens, is_money=True),
+            vat_rate=vat_rate_field,
+            vat_amount=vat_amt_field,
         ))
 
     flags = [] if ir.pdf_text_trusted else ["PDF_TEXT_UNTRUSTED_ROUTE_TO_VISION"]
     doc = InvoiceDocument(
         document_id=document_id,
         route=DocumentRoute.DIGITAL_PDF if ir.pdf_text_trusted else DocumentRoute.SCAN,
+        invoice_form=_field_from_match(found["invoice_form"], "text", tokens),
         invoice_number=_field_from_match(found["invoice_number"], "invoice_number", tokens),
         invoice_series=_field_from_match(found["invoice_series"], "text", tokens),
         invoice_date=_field_from_match(found["invoice_date"], "text", tokens),
+        currency=_field_from_match(found["currency"], "text", tokens),
         po_reference=_field_from_match(found["po_reference"], "po_reference", tokens),
         seller_name=_field_from_match(found["seller_name"], "text", tokens),
         seller_tax_id=_field_from_match(found["seller_tax_id"], "tax_id", tokens),
+        buyer_name=_field_from_match(found["buyer_name"], "text", tokens),
         buyer_tax_id=_field_from_match(found["buyer_tax_id"], "tax_id", tokens),
         subtotal_amount=_field_from_match(found["subtotal_amount"], "money", tokens, is_money=True),
         total_tax_amount=_field_from_match(found["total_tax_amount"], "money", tokens, is_money=True),

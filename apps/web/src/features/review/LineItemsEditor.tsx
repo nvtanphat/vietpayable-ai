@@ -1,5 +1,13 @@
-import { LineItemEdit, formatVnd } from "../../api";
-import { stripAmountFormatting } from "../../labels";
+import { LineItemEdit } from "../../api";
+import {
+  calcInvoiceSumsExact,
+  decMul,
+  decNormalizeRate,
+  decOrZero,
+  decRoundHalfUpInt,
+  formatBigIntGrouped,
+  nextNumericRowId,
+} from "../../decimal";
 
 interface Props {
   items: LineItemEdit[];
@@ -13,29 +21,13 @@ interface Props {
   onRecalcTotals: (subtotal: string, tax: string, total: string) => void;
 }
 
-function toNum(raw: string): number {
-  const n = Number(stripAmountFormatting(raw));
-  return Number.isFinite(n) ? n : 0;
-}
-
 function vatOptionValue(raw: string): string {
-  const n = toNum(raw);
-  const pct = n > 1 ? Math.round(n) : Math.round(n * 100);
-  if ([0, 5, 8, 10].includes(pct)) return String(pct / 100);
-  return raw || "0";
-}
-
-function calcSums(items: LineItemEdit[]): { subtotal: number; tax: number; total: number } {
-  let subtotal = 0;
-  let tax = 0;
-  for (const it of items) {
-    const lineAmt = Math.round(toNum(it.line_amount));
-    const rate = toNum(it.vat_rate);
-    const vatFrac = rate > 1 ? rate / 100 : rate;
-    subtotal += lineAmt;
-    tax += Math.round(lineAmt * vatFrac);
+  const rate = decNormalizeRate(raw);
+  const pct = decRoundHalfUpInt(decMul(rate, { scaled: 100n, scale: 0 }));
+  if (pct === 0n || pct === 5n || pct === 8n || pct === 10n) {
+    return pct === 0n ? "0" : pct === 10n ? "0.1" : `0.0${pct}`;
   }
-  return { subtotal, tax, total: subtotal + tax };
+  return raw || "0";
 }
 
 export function LineItemsEditor({
@@ -49,19 +41,22 @@ export function LineItemsEditor({
   onSelectLine,
   onRecalcTotals,
 }: Props) {
-  const sums = calcSums(items);
-  const invSub = Math.round(toNum(subtotalRaw));
-  const invTax = Math.round(toNum(taxRaw));
-  const invTot = Math.round(toNum(totalRaw));
-  const isBalanced = invTot - sums.total === 0 && invSub === sums.subtotal && invTax === sums.tax;
+  const sums = calcInvoiceSumsExact(items);
+  const invSub = decRoundHalfUpInt(decOrZero(subtotalRaw, true));
+  const invTax = decRoundHalfUpInt(decOrZero(taxRaw, true));
+  const invTot = decRoundHalfUpInt(decOrZero(totalRaw, true));
+  const diff = invTot - sums.total;
+  const isBalanced = diff === 0n && invSub === sums.subtotal && invTax === sums.tax;
 
   function patchRow(idx: number, patch: Partial<LineItemEdit>) {
     const next = items.map((row, i) => {
       if (i !== idx) return row;
       const merged = { ...row, ...patch };
-      if ("quantity" in patch || "unit_price" in patch) {
-        const calcAmt = Math.round(toNum(merged.quantity) * toNum(merged.unit_price));
-        if (calcAmt >= 0 && !("line_amount" in patch)) merged.line_amount = String(calcAmt);
+      if (("quantity" in patch || "unit_price" in patch) && !("line_amount" in patch)) {
+        const qty = decOrZero(merged.quantity, false);
+        const price = decOrZero(merged.unit_price, true);
+        const amt = decRoundHalfUpInt(decMul(qty, price));
+        if (amt >= 0n) merged.line_amount = amt.toString();
       }
       return merged;
     });
@@ -69,7 +64,7 @@ export function LineItemsEditor({
   }
 
   function addRow() {
-    const nextId = String(items.length + 1);
+    const nextId = nextNumericRowId(items);
     onChange([
       ...items,
       { row_id: nextId, sku: "", description: "", uom: "", quantity: "1", unit_price: "0", line_amount: "0", vat_rate: "0.08" },
@@ -89,14 +84,14 @@ export function LineItemsEditor({
             type="button"
             className="btn-link"
             style={{ fontSize: 12 }}
-            onClick={() => onRecalcTotals(String(sums.subtotal), String(sums.tax), String(sums.total))}
+            onClick={() => onRecalcTotals(sums.subtotal.toString(), sums.tax.toString(), sums.total.toString())}
           >
             Tính lại tổng
           </button>
         )}
       </div>
 
-      <div className="table-scroll" style={{ border: "1px solid #e2e8f0", borderRadius: 5 }}>
+      <div className="table-scroll" style={{ border: "1px solid var(--border)", borderRadius: 5 }}>
         <table className="ledger-table line-table">
           <thead>
             <tr>
@@ -106,66 +101,74 @@ export function LineItemsEditor({
               <th className="num" style={{ width: 84 }}>Đơn giá</th>
               <th style={{ width: 64 }}>Thuế</th>
               <th className="num" style={{ width: 88 }}>Thành tiền</th>
-              {!locked && <th style={{ width: 32 }} />}
+              {!locked && <th style={{ width: 30 }} />}
             </tr>
           </thead>
           <tbody>
             {items.length === 0 ? (
-              <tr><td colSpan={locked ? 6 : 7} style={{ textAlign: "center", padding: 18, color: "#64748b" }}>Chưa có dòng hàng hóa.</td></tr>
-            ) : items.map((ln, i) => {
-              const selected = activeLineKey === `line.${ln.row_id}`;
-              const vatVal = vatOptionValue(ln.vat_rate);
-              return (
-                <tr key={`${ln.row_id}-${i}`} className={selected ? "row-selected" : undefined} onClick={() => onSelectLine(ln.row_id)}>
-                  <td style={{ fontVariantNumeric: "tabular-nums" }}>{ln.row_id}</td>
-                  <td>
-                    <input className="line-input" disabled={locked} value={ln.description} placeholder="Tên hàng hóa..." onChange={(e) => patchRow(i, { description: e.target.value })} />
-                    <div className="line-meta-inputs">
-                      <input className="line-input line-input-sub" disabled={locked} value={ln.sku} placeholder="Mã hàng" onChange={(e) => patchRow(i, { sku: e.target.value })} />
-                      <input className="line-input line-input-sub line-uom" disabled={locked} value={ln.uom} placeholder="ĐVT" onChange={(e) => patchRow(i, { uom: e.target.value })} />
-                    </div>
-                  </td>
-                  <td className="num">
-                    <input className="line-input line-xs num" disabled={locked} value={ln.quantity} onChange={(e) => patchRow(i, { quantity: e.target.value })} />
-                  </td>
-                  <td className="num">
-                    <input className="line-input line-sm num" disabled={locked} value={ln.unit_price} onChange={(e) => patchRow(i, { unit_price: e.target.value })} />
-                  </td>
-                  <td>
-                    <select className="line-select" disabled={locked} value={vatVal} onChange={(e) => patchRow(i, { vat_rate: e.target.value })}>
-                      <option value="0">0%</option>
-                      <option value="0.05">5%</option>
-                      <option value="0.08">8%</option>
-                      <option value="0.1">10%</option>
-                      {!["0", "0.05", "0.08", "0.1"].includes(vatVal) && <option value={vatVal}>{ln.vat_rate}</option>}
-                    </select>
-                  </td>
-                  <td className="num" style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
-                    <input className="line-input line-sm num" disabled={locked} value={ln.line_amount} onChange={(e) => patchRow(i, { line_amount: e.target.value })} />
-                  </td>
-                  {!locked && (
-                    <td style={{ textAlign: "center" }}>
-                      <button type="button" className="trash-btn" aria-label={`Xóa dòng ${ln.row_id}`} title="Xóa dòng" onClick={(e) => { e.stopPropagation(); removeRow(i); }}>
-                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
-                          <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" />
-                        </svg>
-                      </button>
+              <tr>
+                <td colSpan={locked ? 6 : 7} style={{ textAlign: "center", padding: 18, color: "var(--muted)" }}>
+                  Chưa có dòng hàng hóa.
+                </td>
+              </tr>
+            ) : (
+              items.map((ln, i) => {
+                const selected = activeLineKey === `line.${ln.row_id}`;
+                const vatVal = vatOptionValue(ln.vat_rate);
+                return (
+                  <tr key={ln.row_id} className={selected ? "row-selected" : undefined} onClick={() => onSelectLine(ln.row_id)}>
+                    <td style={{ fontVariantNumeric: "tabular-nums" }}>{ln.row_id}</td>
+                    <td>
+                      <input className="line-input" disabled={locked} value={ln.description} placeholder="Tên hàng hóa..." onChange={(e) => patchRow(i, { description: e.target.value })} />
+                      <div className="line-meta-inputs">
+                        <input className="line-input line-input-sub" disabled={locked} value={ln.sku} placeholder="Mã hàng" onChange={(e) => patchRow(i, { sku: e.target.value })} />
+                        <input className="line-input line-input-sub line-uom" disabled={locked} value={ln.uom} placeholder="ĐVT" onChange={(e) => patchRow(i, { uom: e.target.value })} />
+                      </div>
                     </td>
-                  )}
-                </tr>
-              );
-            })}
+                    <td className="num">
+                      <input className="line-input line-xs num" disabled={locked} value={ln.quantity} onChange={(e) => patchRow(i, { quantity: e.target.value })} />
+                    </td>
+                    <td className="num">
+                      <input className="line-input line-sm num" disabled={locked} value={ln.unit_price} onChange={(e) => patchRow(i, { unit_price: e.target.value })} />
+                    </td>
+                    <td>
+                      <select className="line-select" disabled={locked} value={vatVal} onChange={(e) => patchRow(i, { vat_rate: e.target.value })}>
+                        <option value="0">0%</option>
+                        <option value="0.05">5%</option>
+                        <option value="0.08">8%</option>
+                        <option value="0.1">10%</option>
+                        {!["0", "0.05", "0.08", "0.1"].includes(vatVal) && <option value={vatVal}>{ln.vat_rate}</option>}
+                      </select>
+                    </td>
+                    <td className="num" style={{ fontWeight: 500, whiteSpace: "nowrap" }}>
+                      <input className="line-input line-sm num" disabled={locked} value={ln.line_amount} onChange={(e) => patchRow(i, { line_amount: e.target.value })} />
+                    </td>
+                    {!locked && (
+                      <td style={{ textAlign: "center" }}>
+                        <button type="button" className="trash-btn" aria-label={`Xóa dòng ${ln.row_id}`} title="Xóa dòng" onClick={(e) => { e.stopPropagation(); removeRow(i); }}>
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+                            <polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" /><path d="M10 11v6M14 11v6" />
+                          </svg>
+                        </button>
+                      </td>
+                    )}
+                  </tr>
+                );
+              })
+            )}
           </tbody>
         </table>
       </div>
 
       <div className="line-foot">
         {!locked ? (
-          <button type="button" className="btn-link" style={{ fontSize: 12.5 }} onClick={addRow}>+ Thêm dòng</button>
+          <button type="button" className="btn-link" style={{ fontSize: 12.5 }} onClick={addRow}>
+            + Thêm dòng
+          </button>
         ) : <span />}
         {items.length > 0 && (
           <span className={isBalanced ? "arith-ok" : "arith-warn"}>
-            {isBalanced ? "Khớp tổng dòng hàng và thuế" : `Chênh lệch: ${formatVnd(invTot - sums.total)}`}
+            {isBalanced ? "Khớp tổng dòng hàng và thuế" : `Chênh lệch: ${formatBigIntGrouped(diff)} ₫`}
           </span>
         )}
       </div>

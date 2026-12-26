@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { OverviewSummary, fetchOverview, formatVnd } from "../../api";
-import { STATUS_VI } from "../../labels";
+import { ACTION_VI, STATUS_VI } from "../../labels";
 
 interface Props {
   token: string;
@@ -43,7 +43,7 @@ export function OverviewScreen({ token, onOpenInvoice, onNavigate }: Props) {
         <button className="btn btn-sm" onClick={() => onNavigate("invoices")}>Xem tất cả hóa đơn</button>
       </div>
 
-      <div className="panel" style={{ marginBottom: 14 }}>
+      <div className="panel panel-fit" style={{ marginBottom: 14 }}>
         <table className="ledger-table">
           <thead>
             <tr>
@@ -65,7 +65,7 @@ export function OverviewScreen({ token, onOpenInvoice, onNavigate }: Props) {
               <td className="num">{needReview}</td>
               <td className="num">{ready}</td>
               <td className="num">{drafts}</td>
-              <td className="num" style={{ color: matchErr > 0 ? "#b45309" : undefined }}>{matchErr}</td>
+              <td className="num" style={{ color: matchErr > 0 ? "var(--warn)" : undefined }}>{matchErr}</td>
               <td className="num">{data.po_count} / {data.gr_count}</td>
               <td className="num">{formatVnd(data.pending_amount)}</td>
               <td className="num"><strong>{formatVnd(data.total_amount)}</strong></td>
@@ -87,7 +87,7 @@ export function OverviewScreen({ token, onOpenInvoice, onNavigate }: Props) {
               </thead>
               <tbody>
                 {data.recent_invoices.length === 0 ? (
-                  <tr><td colSpan={4} style={{ textAlign: "center", padding: 24, color: "#64748b" }}>Chưa có hóa đơn.</td></tr>
+                  <tr><td colSpan={4} style={{ textAlign: "center", padding: 24, color: "var(--muted)" }}>Chưa có hóa đơn.</td></tr>
                 ) : data.recent_invoices.map((r) => (
                   <tr key={r.id} style={{ cursor: "pointer" }} onClick={() => onOpenInvoice(r.id)}>
                     <td className="cell-primary">{r.document_id}</td>
@@ -109,12 +109,12 @@ export function OverviewScreen({ token, onOpenInvoice, onNavigate }: Props) {
           <div style={{ padding: "6px 14px" }}>
             <ul className="audit-list">
               {data.recent_events.length === 0 ? (
-                <li style={{ color: "#64748b" }}>Chưa có hoạt động nào.</li>
+                <li style={{ color: "var(--muted)" }}>Chưa có hoạt động nào.</li>
               ) : data.recent_events.map((ev) => (
                 <li key={ev.id}>
                   <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
                     <span>
-                      <button className="btn-link" onClick={() => onOpenInvoice(ev.invoice_id)}>{ev.document_id}</button> — <strong>{ev.action}</strong>
+                      <button className="btn-link" onClick={() => onOpenInvoice(ev.invoice_id)}>{ev.document_id}</button> — <strong>{ACTION_VI[ev.action] ?? ev.action}</strong>
                     </span>
                     <span className="cell-sub">{ev.actor}</span>
                   </div>

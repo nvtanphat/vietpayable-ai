@@ -40,6 +40,17 @@ reason_codes:
   - ERP_STALE_STATE
   - CONCURRENT_ALLOCATION_CONFLICT
   - ERP_UNAVAILABLE
+blocking_approval_codes:
+  - ARITHMETIC_MISMATCH
+  - AMOUNT_MISMATCH
+  - DUPLICATE_INVOICE
+  - OVERBILLING_QTY
+  - CONCURRENT_ALLOCATION_CONFLICT
+  - SUPPLIER_MISMATCH
+  - UNSUPPORTED_SCHEMA_VERSION
+  - SCHEMA_INVALID
+  - INVALID_SCHEMA
+  - CANCELLATION_INVOICE
 security:
   max_upload_bytes: 20971520
   allowed_extensions: [".xml", ".pdf", ".png", ".jpg", ".jpeg", ".webp"]

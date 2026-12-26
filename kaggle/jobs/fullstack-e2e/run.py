@@ -123,9 +123,13 @@ def _run_playwright_flow(base_url: str, username: str, password: str, xml_file: 
         page.screenshot(path=str(DEMO_DIR / "01_inbox_empty.png"))
         page.set_input_files('input[type="file"]', str(xml_file))
         page.wait_for_selector("text=INV-", timeout=15000)
-        time.sleep(3); page.click("button:has-text('Refresh')"); time.sleep(1)
+        time.sleep(3)
+        page.click("button:has-text('Refresh')")
+        time.sleep(1)
         page.set_input_files('input[type="file"]', str(pdf_file))
-        time.sleep(4); page.click("button:has-text('Refresh')"); time.sleep(1)
+        time.sleep(4)
+        page.click("button:has-text('Refresh')")
+        time.sleep(1)
         page.screenshot(path=str(DEMO_DIR / "02_inbox_populated.png"))
         checks["inbox_rows_text"] = page.locator("tbody tr").count()
         page.locator("button:has-text('Review')").first.click()
@@ -143,7 +147,8 @@ def _run_playwright_flow(base_url: str, username: str, password: str, xml_file: 
         checks["erp_honest_503_shown"] = True
         page.screenshot(path=str(DEMO_DIR / "05_erp_unavailable_honest.png"))
         video_path = page.video.path() if page.video else None
-        ctx.close(); browser.close()
+        ctx.close()
+        browser.close()
     checks["video_path"] = str(video_path) if video_path else None
     checks["status"] = "PASS" if checks["inbox_rows_text"] >= 2 and checks["erp_honest_503_shown"] else "FAIL"
     return checks
@@ -192,14 +197,8 @@ def main() -> None:
     # Run real PostgreSQL concurrency/outbox/dead-letter integration suite first.
     pg_test_res = _run([sys.executable, "-m", "pytest", "-v", "tests/integration/test_pg_concurrency.py"], cwd=src_root, env=env, timeout=120)
 
-    api_proc = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "apps.api.app:app", "--host", "127.0.0.1", "--port", str(api_port)],
-        cwd=src_root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
-    worker_proc = subprocess.Popen(
-        [sys.executable, "-c", "from domain.config import RuntimeSettings; from workers.runner import run_worker_forever; run_worker_forever(RuntimeSettings())"],
-        cwd=src_root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-    )
+    api_proc = subprocess.Popen([sys.executable, "-m", "uvicorn", "apps.api.app:app", "--host", "127.0.0.1", "--port", str(api_port)], cwd=src_root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    worker_proc = subprocess.Popen([sys.executable, "-c", "from domain.config import RuntimeSettings; from workers.runner import run_worker_forever; run_worker_forever(RuntimeSettings())"], cwd=src_root, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         base_url = f"http://127.0.0.1:{api_port}"
         for _ in range(40):
@@ -225,11 +224,7 @@ def main() -> None:
     report = {
         "gate": "G7a-G8-FULLSTACK-E2E",
         "migrations_applied": migrations,
-        "pg_integration_pytest": {
-            "status": "PASS" if pg_test_res.returncode == 0 else "FAIL",
-            "stdout": pg_test_res.stdout[-2000:],
-            "stderr": pg_test_res.stderr[-1000:],
-        },
+        "pg_integration_pytest": {"status": "PASS" if pg_test_res.returncode == 0 else "FAIL", "stdout": pg_test_res.stdout[-2000:], "stderr": pg_test_res.stderr[-1000:]},
         "health": health,
         "playwright": pw_checks,
         "erpnext_live_integration": "BLOCKED (no live ERPNext sandbox configured; verified honest HTTP 503 fail-closed)",

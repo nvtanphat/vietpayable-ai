@@ -6,6 +6,7 @@ import {
   approveInvoice,
   createErpDraft,
   downloadExport,
+  fetchHealthPolicy,
   fetchInvoiceDetail,
   fetchPurchaseOrders,
   fetchSuppliers,
@@ -15,28 +16,17 @@ import {
   saveCorrections,
 } from "../../api";
 import { MATCH_VI, STATUS_VI, formatAmountInput, prettyFormatXml, stripAmountFormatting, translateReason, valuesEqual, visibleWarningCodes } from "../../labels";
+import { AuditHistoryTab } from "./AuditHistoryTab";
+import { DocumentViewer, EvidenceBox } from "./DocumentViewer";
 import { LineItemsEditor } from "./LineItemsEditor";
 import { PoMatchTab } from "./PoMatchTab";
+import { HEADER_FIELDS, MONEY_KEYS, ReviewHeaderForm } from "./ReviewHeaderForm";
 
 interface Props {
   session: AuthSession;
   invoiceId: number;
   onBack: () => void;
 }
-
-const MONEY_KEYS = new Set(["subtotal_amount", "total_tax_amount", "total_amount"]);
-
-const FIELDS: Array<{ key: string; label: string; required?: boolean; full?: boolean }> = [
-  { key: "seller_name", label: "Nhà cung cấp", required: true, full: true },
-  { key: "seller_tax_id", label: "Mã số thuế", required: true },
-  { key: "invoice_date", label: "Ngày lập", required: true },
-  { key: "invoice_number", label: "Số hóa đơn", required: true },
-  { key: "invoice_series", label: "Ký hiệu", required: true },
-  { key: "po_reference", label: "Đơn mua hàng" },
-  { key: "subtotal_amount", label: "Tiền hàng (chưa thuế)" },
-  { key: "total_tax_amount", label: "Thuế GTGT" },
-  { key: "total_amount", label: "Tổng thanh toán", required: true },
-];
 
 function statusTagClass(st: string): string {
   if (st === "approved" || st === "draft_created" || st === "ready_for_approval") return "status-tag tag-ok";
@@ -61,8 +51,10 @@ function toLineEdits(raw: Array<Record<string, { raw?: string; normalized?: stri
 export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [detail, setDetail] = useState<InvoiceDetail | null>(null);
   const [draft, setDraft] = useState<Record<string, string>>({});
+  const [baseline, setBaseline] = useState<Record<string, string>>({});
   const [lineDraft, setLineDraft] = useState<LineItemEdit[]>([]);
   const [linesDirty, setLinesDirty] = useState(false);
+  const [blockingCatalog, setBlockingCatalog] = useState<string[]>([]);
   const [supplierOpts, setSupplierOpts] = useState<string[]>([]);
   const [poOpts, setPoOpts] = useState<string[]>([]);
   const [tab, setTab] = useState<"info" | "po" | "history">("info");
@@ -75,7 +67,6 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [xmlText, setXmlText] = useState<string | null>(null);
   const [pageNum, setPageNum] = useState(1);
-  const [imgSize, setImgSize] = useState<{ w: number; h: number }>({ w: 0, h: 0 });
   const [activeField, setActiveField] = useState<string | null>(null);
 
   async function loadPage(route: string, page: number) {
@@ -100,24 +91,22 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     const data = await fetchInvoiceDetail(session.access_token, invoiceId);
     setDetail(data);
     const next: Record<string, string> = {};
-    for (const f of FIELDS) {
+    for (const f of HEADER_FIELDS) {
       const val = (data.invoice as unknown as Record<string, unknown>)[f.key];
       const raw = val == null ? "" : String(val);
       next[f.key] = MONEY_KEYS.has(f.key) ? formatAmountInput(raw) : raw;
     }
     setDraft(next);
+    setBaseline(next);
     setLineDraft(toLineEdits(data.invoice.extracted_json?.line_items ?? []));
     setLinesDirty(false);
     await loadPage(data.invoice.route, targetPage);
   }
 
   useEffect(() => {
-    fetchSuppliers(session.access_token)
-      .then((list) => setSupplierOpts(Array.from(new Set(list.map((s) => s.name).filter(Boolean))).sort()))
-      .catch(() => setSupplierOpts([]));
-    fetchPurchaseOrders(session.access_token)
-      .then((list) => setPoOpts(Array.from(new Set(list.map((p) => p.po_number).filter(Boolean))).sort()))
-      .catch(() => setPoOpts([]));
+    fetchHealthPolicy().then((p) => setBlockingCatalog(p.blockingApprovalCodes)).catch(() => setBlockingCatalog([]));
+    fetchSuppliers(session.access_token).then((l) => setSupplierOpts(Array.from(new Set(l.map((s) => s.name).filter(Boolean))).sort())).catch(() => setSupplierOpts([]));
+    fetchPurchaseOrders(session.access_token).then((l) => setPoOpts(Array.from(new Set(l.map((p) => p.po_number).filter(Boolean))).sort())).catch(() => setPoOpts([]));
   }, [session.access_token]);
 
   useEffect(() => {
@@ -130,43 +119,16 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     };
   }, [invoiceId]);
 
-  if (!detail) return <div className="notice">{msg?.text ?? "Đang tải chứng từ..."}</div>;
-
-  const inv = detail.invoice;
-  const evJson = inv.evidence_json ?? {};
-  const origJson = inv.original_extracted_json ?? {};
-  const matchLines = inv.match_json?.lines ?? [];
-  const warnCodes = visibleWarningCodes(inv.reason_codes);
-  const locked = inv.status === "draft_created";
-  const pageCount = inv.page_count ?? 1;
-  const hasPoWarn = inv.match_status === "exception" || inv.match_status === "po_not_found" || inv.match_status === "missing_po";
-  const bannerText = hasPoWarn ? (MATCH_VI[inv.match_status] ?? inv.match_status) : warnCodes.length > 0 ? translateReason(warnCodes[0]) : "";
-  const scale = inv.preview_scale ?? 1.0;
-
-  const boxes: Array<{ key: string; x: number; y: number; w: number; h: number }> = [];
-  for (const f of FIELDS) {
-    const ind = evJson[f.key];
-    const ext = (inv.extracted_json ?? {})[f.key] as { evidence?: { page?: number | null; polygon?: number[][] | null } } | undefined;
-    const poly = ind?.polygon ?? ext?.evidence?.polygon;
-    const pno = ind?.page ?? ext?.evidence?.page ?? 1;
-    if (poly && poly.length === 4 && pno === pageNum) {
-      const xs = poly.map((p) => Number(p[0]));
-      const ys = poly.map((p) => Number(p[1]));
-      boxes.push({ key: f.key, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
-    }
-  }
-  for (const [evKey, ind] of Object.entries(evJson)) {
-    if (!evKey.startsWith("line.") || !ind.polygon || ind.polygon.length !== 4 || (ind.page ?? 1) !== pageNum) continue;
-    const groupKey = evKey.split(".").slice(0, 2).join(".");
-    const xs = ind.polygon.map((p) => Number(p[0]));
-    const ys = ind.polygon.map((p) => Number(p[1]));
-    boxes.push({ key: groupKey, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
-  }
-  const visibleBoxes = activeField ? boxes.filter((b) => b.key === activeField) : [];
+  const headerDirty = HEADER_FIELDS.some((f) => {
+    const a = MONEY_KEYS.has(f.key) ? stripAmountFormatting(draft[f.key] ?? "") : (draft[f.key] ?? "");
+    const b = MONEY_KEYS.has(f.key) ? stripAmountFormatting(baseline[f.key] ?? "") : (baseline[f.key] ?? "");
+    return !valuesEqual(a, b);
+  });
+  const hasUnsaved = headerDirty || linesDirty;
 
   function buildPayload(): Record<string, string | null> {
     const out: Record<string, string | null> = {};
-    for (const f of FIELDS) {
+    for (const f of HEADER_FIELDS) {
       const v = draft[f.key] ?? "";
       out[f.key] = MONEY_KEYS.has(f.key) ? stripAmountFormatting(v) : v;
     }
@@ -187,11 +149,73 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     }
   }
 
+  useEffect(() => {
+    function onKeyDown(ev: KeyboardEvent) {
+      const target = ev.target as HTMLElement | null;
+      const inField = target !== null && ["INPUT", "SELECT", "TEXTAREA"].includes(target.tagName);
+      if ((ev.ctrlKey || ev.metaKey) && ev.key.toLowerCase() === "s") {
+        ev.preventDefault();
+        if (detail && detail.invoice.status !== "draft_created" && !busy && reason.trim().length >= 3) {
+          void runAction(
+            () => saveCorrections(session.access_token, detail.invoice.id, detail.invoice.version, reason.trim(), buildPayload(), linesDirty ? lineDraft : undefined),
+            "Đã lưu bản nháp"
+          );
+        }
+      } else if (ev.key === "Escape") {
+        if (showReject) setShowReject(false);
+        else if (inField && target) target.blur();
+        else onBack();
+      } else if (!inField && ev.key === "[" && detail && xmlText === null && pageNum > 1) {
+        const p = pageNum - 1;
+        setPageNum(p);
+        void loadPage(detail.invoice.route, p);
+      } else if (!inField && ev.key === "]" && detail && xmlText === null && pageNum < (detail.invoice.page_count ?? 1)) {
+        const p = pageNum + 1;
+        setPageNum(p);
+        void loadPage(detail.invoice.route, p);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [detail, busy, reason, showReject, xmlText, pageNum, draft, lineDraft, linesDirty]);
+
+  if (!detail) return <div className="notice">{msg?.text ?? "Đang tải chứng từ..."}</div>;
+
+  const inv = detail.invoice;
+  const evJson = inv.evidence_json ?? {};
+  const origJson = inv.original_extracted_json ?? {};
+  const warnCodes = visibleWarningCodes(inv.reason_codes);
+  const blockingErrors = (inv.reason_codes ?? []).filter((c) => blockingCatalog.includes(c));
+  const locked = inv.status === "draft_created";
+  const pageCount = inv.page_count ?? 1;
+  const scale = inv.preview_scale ?? 1.0;
+  const hasPoWarn = inv.match_status === "exception" || inv.match_status === "po_not_found" || inv.match_status === "missing_po";
+  const bannerText = hasPoWarn ? (MATCH_VI[inv.match_status] ?? inv.match_status) : warnCodes.length > 0 ? translateReason(warnCodes[0]) : "";
+  const approveBlocked = busy || locked || inv.status === "approved" || hasUnsaved || blockingErrors.length > 0;
+
+  const boxes: EvidenceBox[] = [];
+  for (const f of HEADER_FIELDS) {
+    const ind = evJson[f.key];
+    const ext = (inv.extracted_json ?? {})[f.key] as { evidence?: { page?: number | null; polygon?: number[][] | null } } | undefined;
+    const poly = ind?.polygon ?? ext?.evidence?.polygon;
+    if (poly && poly.length === 4 && (ind?.page ?? ext?.evidence?.page ?? 1) === pageNum) {
+      const xs = poly.map((p) => Number(p[0]));
+      const ys = poly.map((p) => Number(p[1]));
+      boxes.push({ key: f.key, label: f.label, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
+    }
+  }
+  for (const [evKey, ind] of Object.entries(evJson)) {
+    if (!evKey.startsWith("line.") || !ind.polygon || ind.polygon.length !== 4 || (ind.page ?? 1) !== pageNum) continue;
+    const xs = ind.polygon.map((p) => Number(p[0]));
+    const ys = ind.polygon.map((p) => Number(p[1]));
+    const gid = evKey.split(".").slice(0, 2).join(".");
+    boxes.push({ key: gid, label: `Dòng ${gid.split(".")[1]}`, x: Math.min(...xs) * scale, y: Math.min(...ys) * scale, w: (Math.max(...xs) - Math.min(...xs)) * scale, h: (Math.max(...ys) - Math.min(...ys)) * scale });
+  }
+
   async function handleDownloadSource() {
     const resp = await fetch(`/api/invoices/${inv.id}/file`, { headers: { Authorization: `Bearer ${session.access_token}` } });
     if (!resp.ok) return;
-    const blob = await resp.blob();
-    const url = URL.createObjectURL(blob);
+    const url = URL.createObjectURL(await resp.blob());
     const a = document.createElement("a");
     a.href = url;
     a.download = inv.filename;
@@ -200,7 +224,6 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   }
 
   const lastEvent = detail.audit_events[0];
-
   return (
     <section>
       <div className="breadcrumb">
@@ -218,7 +241,12 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           {session.role === "approver" && (
             <>
               <button className="btn btn-quiet" disabled={busy || locked} onClick={() => setShowReject((v) => !v)}>Từ chối</button>
-              <button className="btn btn-primary" disabled={busy || locked || inv.status === "approved"} onClick={() => void runAction(() => approveInvoice(session.access_token, inv.id, inv.version), "Đã duyệt hóa đơn.")}>
+              <button
+                className="btn btn-primary"
+                disabled={approveBlocked}
+                title={hasUnsaved ? "Hãy lưu bản nháp trước khi duyệt" : blockingErrors.length > 0 ? `Bị chặn bởi: ${blockingErrors.map(translateReason).join(", ")}` : undefined}
+                onClick={() => void runAction(() => approveInvoice(session.access_token, inv.id, inv.version), "Đã duyệt hóa đơn.")}
+              >
                 Duyệt hóa đơn
               </button>
               {inv.status === "approved" && (
@@ -232,15 +260,35 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       </div>
 
       <div className="summary-ribbon">
-        <div className="ribbon-item"><span>NCC:</span><strong title={inv.seller_name ?? ""}>{inv.seller_name ?? "—"}</strong></div>
-        <div className="ribbon-item"><span>Số HĐ:</span><strong>{inv.invoice_number ?? "—"}</strong></div>
-        <div className="ribbon-item"><span>Ngày:</span><strong>{inv.invoice_date ?? "—"}</strong></div>
-        <div className="ribbon-item"><span>Tổng:</span><strong>{formatVnd(inv.total_amount)}</strong></div>
+        <div className="ribbon-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6" /></svg>
+          <span>Nhà cung cấp:</span><strong title={inv.seller_name ?? ""}>{inv.seller_name ?? "—"}</strong>
+        </div>
+        <div className="ribbon-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3z" /><path d="M9 8h6M9 12h6" /></svg>
+          <span>Số hóa đơn:</span><strong>{inv.invoice_number ?? "—"}</strong>
+        </div>
+        <div className="ribbon-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2" /><path d="M16 3v4M8 3v4M3 10h18" /></svg>
+          <span>Ngày lập:</span><strong>{inv.invoice_date ?? "—"}</strong>
+        </div>
+        <div className="ribbon-item">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9" /><path d="M15 9.5c-.6-1-1.7-1.5-3-1.5-1.7 0-3 1-3 2.2s1.2 1.8 3 2.1 3 .9 3 2.2-1.3 2.5-3 2.5c-1.4 0-2.5-.5-3.2-1.5M12 6.5v11" /></svg>
+          <span>Tổng tiền:</span><strong>{formatVnd(inv.total_amount)}</strong>
+        </div>
       </div>
+
+      {(hasUnsaved || blockingErrors.length > 0) && !locked && (
+        <div className="notice notice-warn">
+          {hasUnsaved
+            ? "Có thay đổi chưa lưu. Nhập ghi chú chỉnh sửa và bấm Lưu nháp (hoặc Ctrl+S) trước khi duyệt."
+            : `Chưa thể duyệt do lỗi nghiệp vụ: ${blockingErrors.map(translateReason).join("; ")}.`}
+        </div>
+      )}
 
       {showReject && !locked && (
         <div className="reject-bar">
-          <label htmlFor="rej-reason" style={{ fontWeight: 600, color: "#b91c1c" }}>Lý do từ chối:</label>
+          <label htmlFor="rej-reason" style={{ fontWeight: 600, color: "#9e2a2b" }}>Lý do từ chối:</label>
           <input id="rej-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Ghi rõ lý do từ chối hóa đơn..." />
           <button className="btn btn-sm btn-quiet" disabled={busy || rejectReason.trim().length < 3} onClick={() => void runAction(async () => { await rejectInvoice(session.access_token, inv.id, inv.version, rejectReason.trim()); setShowReject(false); }, "Đã từ chối hóa đơn.")}>
             Xác nhận từ chối
@@ -251,44 +299,19 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       {msg && <div className={`notice ${msg.kind === "err" ? "notice-err" : "notice-ok"}`}>{msg.text}</div>}
 
       <div className="review-grid">
-        <div className="viewer-card">
-          <div className="viewer-toolbar">
-            <div className="viewer-ctrl">
-              <button className="vbtn" aria-label="Trang trước" disabled={pageNum <= 1 || xmlText !== null} onClick={() => { const p = pageNum - 1; setPageNum(p); void loadPage(inv.route, p); }}>&lsaquo;</button>
-              <span style={{ fontVariantNumeric: "tabular-nums" }}>{pageNum} / {pageCount}</span>
-              <button className="vbtn" aria-label="Trang sau" disabled={pageNum >= pageCount || xmlText !== null} onClick={() => { const p = pageNum + 1; setPageNum(p); void loadPage(inv.route, p); }}>&rsaquo;</button>
-            </div>
-            <div className="viewer-ctrl">
-              <button className="vbtn" aria-label="Thu nhỏ" onClick={() => setZoom((z) => Math.max(60, z - 20))}>&minus;</button>
-              <span className="zoom-pill">{zoom}%</span>
-              <button className="vbtn" aria-label="Phóng to" onClick={() => setZoom((z) => Math.min(180, z + 20))}>+</button>
-              <button className="vbtn" aria-label="Vừa khung" onClick={() => setZoom(100)}>1:1</button>
-            </div>
-            <div className="viewer-ctrl">
-              <button className="vbtn" aria-label="Tải chứng từ gốc" onClick={() => void handleDownloadSource()}>&#8595;</button>
-              <button className="vbtn" aria-label="In chứng từ" onClick={() => window.print()}>&#9113;</button>
-            </div>
-          </div>
-
-          {xmlText !== null ? (
-            <pre className="xml-pre">{xmlText}</pre>
-          ) : previewUrl ? (
-            <div className="viewer-stage">
-              <div className="doc-sheet" style={{ width: `${zoom}%` }}>
-                <img src={previewUrl} alt={inv.filename} onLoad={(e) => setImgSize({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} style={{ width: "100%", height: "auto", display: "block" }} />
-                {imgSize.w > 0 && visibleBoxes.length > 0 && (
-                  <svg viewBox={`0 0 ${imgSize.w} ${imgSize.h}`} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", pointerEvents: "none" }}>
-                    {visibleBoxes.map((b, i) => (
-                      <rect key={`${b.key}-${i}`} x={b.x} y={b.y} width={Math.max(8, b.w)} height={Math.max(8, b.h)} fill="rgba(30, 58, 95, 0.14)" stroke="#1e3a5f" strokeWidth={3.5} rx="3" />
-                    ))}
-                  </svg>
-                )}
-              </div>
-            </div>
-          ) : (
-            <div style={{ padding: 28, color: "#64748b" }}>Đang tải bản xem trước chứng từ...</div>
-          )}
-        </div>
+        <DocumentViewer
+          filename={inv.filename}
+          xmlText={xmlText}
+          previewUrl={previewUrl}
+          pageNum={pageNum}
+          pageCount={pageCount}
+          zoom={zoom}
+          boxes={boxes}
+          activeField={activeField}
+          onPageChange={(p) => { setPageNum(p); void loadPage(inv.route, p); }}
+          onZoomChange={setZoom}
+          onDownload={() => void handleDownloadSource()}
+        />
 
         <div className="panel">
           <div className="tabs-bar" role="tablist">
@@ -299,42 +322,19 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
 
           {tab === "info" && (
             <div className="tab-body">
-              <div className="form-grid">
-                {FIELDS.map((f) => {
-                  const orig = origJson[f.key]?.normalized;
-                  const origStr = orig == null ? "" : String(orig);
-                  const curStr = draft[f.key] ?? "";
-                  const curCompare = MONEY_KEYS.has(f.key) ? stripAmountFormatting(curStr) : curStr;
-                  const changed = origStr !== "" && !valuesEqual(origStr, curCompare);
-                  const unverified = evJson[f.key]?.status === "unverified";
-                  return (
-                    <div className={`form-row${f.full ? " form-row-full" : ""}`} key={f.key}>
-                      <div className="form-label-head">
-                        <label htmlFor={`fld-${f.key}`}>{f.label}{f.required && <span className="req-star">*</span>}</label>
-                        {unverified && <span className="label-flag">Chưa đối chiếu</span>}
-                      </div>
-                      <input
-                        id={`fld-${f.key}`}
-                        list={f.key === "seller_name" ? "vp-supplier-list" : f.key === "po_reference" ? "vp-po-list" : undefined}
-                        className={unverified ? "input-warn" : undefined}
-                        disabled={locked}
-                        value={curStr}
-                        onFocus={() => setActiveField(f.key)}
-                        onBlur={() => setActiveField((cur) => (cur === f.key ? null : cur))}
-                        onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
-                      />
-                      {changed && <div className="form-note-warn">Giá trị ban đầu: {MONEY_KEYS.has(f.key) ? formatAmountInput(origStr) : origStr}</div>}
-                    </div>
-                  );
-                })}
-                <datalist id="vp-supplier-list">{supplierOpts.map((s) => <option key={s} value={s} />)}</datalist>
-                <datalist id="vp-po-list">{poOpts.map((p) => <option key={p} value={p} />)}</datalist>
-                <div className="form-row form-row-full">
-                  <div className="form-label-head"><label htmlFor="fld-reason">Ghi chú chỉnh sửa</label></div>
-                  <input id="fld-reason" disabled={locked} value={reason} placeholder="Nhập lý do khi lưu bản nháp..." onChange={(e) => setReason(e.target.value)} />
-                </div>
-              </div>
-
+              <ReviewHeaderForm
+                draft={draft}
+                reason={reason}
+                locked={locked}
+                evJson={evJson}
+                origJson={origJson}
+                supplierOpts={supplierOpts}
+                poOpts={poOpts}
+                onDraftChange={(k, v) => setDraft({ ...draft, [k]: v })}
+                onReasonChange={setReason}
+                onFocusField={setActiveField}
+                onBlurField={(k) => setActiveField((cur) => (cur === k ? null : cur))}
+              />
               <LineItemsEditor
                 items={lineDraft}
                 locked={locked}
@@ -346,23 +346,20 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                 onSelectLine={(rid) => setActiveField(`line.${rid}`)}
                 onRecalcTotals={(sub, tax, tot) => setDraft({ ...draft, subtotal_amount: formatAmountInput(sub), total_tax_amount: formatAmountInput(tax), total_amount: formatAmountInput(tot) })}
               />
-
               {bannerText && (
                 <div className="warn-banner">
                   <span>{bannerText}</span>
-                  <button className="btn-link" onClick={() => setTab("po")}>Xem đối soát</button>
+                  <button className="btn-link" onClick={() => setTab("po")}>Xem đối soát &rsaquo;</button>
                 </div>
               )}
-
               <div className="totals-box">
                 <div className="total-line"><span>Cộng tiền hàng (chưa thuế)</span><span>{formatVnd(stripAmountFormatting(draft.subtotal_amount ?? ""))}</span></div>
                 <div className="total-line"><span>Thuế GTGT</span><span>{formatVnd(stripAmountFormatting(draft.total_tax_amount ?? ""))}</span></div>
                 <div className="total-line total-grand"><span>Tổng tiền thanh toán</span><span>{formatVnd(stripAmountFormatting(draft.total_amount ?? ""))}</span></div>
               </div>
-
               <div className="sub-actions">
-                <span style={{ fontSize: 12, color: "#64748b" }}>
-                  {inv.erp_draft_id ? `Nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản v${inv.version}${linesDirty ? " (chưa lưu dòng hàng)" : ""}`}
+                <span style={{ fontSize: 12, color: "#5d6864" }}>
+                  {inv.erp_draft_id ? `Nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản v${inv.version}${hasUnsaved ? " · Chưa lưu" : ""}`}
                 </span>
                 <div className="btn-group">
                   <button className="btn btn-sm" onClick={() => downloadExport(session.access_token, inv.id, "json", inv.document_id)}>Xuất JSON</button>
@@ -378,7 +375,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               sellerTaxId={inv.seller_tax_id}
               currentPo={inv.po_reference}
               matchStatus={inv.match_status}
-              matchLines={matchLines}
+              matchLines={inv.match_json?.lines ?? []}
               warnCodes={warnCodes}
               locked={locked}
               busy={busy}
@@ -386,23 +383,12 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
             />
           )}
 
-          {tab === "history" && (
-            <div className="tab-body">
-              <ul className="audit-list">
-                {detail.audit_events.map((ev) => (
-                  <li key={ev.id}>
-                    <strong>{ev.action}</strong> — {ev.actor} <span style={{ color: "#64748b" }}>({ev.created_at})</span>
-                    {ev.reason ? <div>{ev.reason}</div> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
+          {tab === "history" && <AuditHistoryTab events={detail.audit_events} />}
         </div>
       </div>
 
       <div className="status-footer">
-        <span>{inv.erp_draft_id ? `Đã lưu nháp ERPNext ${inv.erp_draft_id}` : `Trạng thái: ${STATUS_VI[inv.status] ?? inv.status}`}</span>
+        <span>{inv.erp_draft_id ? `Đã lưu bản nháp ERPNext ${inv.erp_draft_id}` : `Trạng thái: ${STATUS_VI[inv.status] ?? inv.status}`}</span>
         <span>{lastEvent ? `Cập nhật lúc ${lastEvent.created_at}` : ""}</span>
       </div>
     </section>

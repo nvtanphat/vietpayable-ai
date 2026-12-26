@@ -86,7 +86,10 @@ def evaluate_abstention(signals: ReliabilitySignals, temperature: float | None =
         vetoes.append("HUMAN_REVIEW_VLM_ROUTE")
 
     # Weighted average of actually observed signals only (never inject fake constants).
-    weighted_terms: list[tuple[float, float]] = [(0.25, signals.schema_completeness), (0.20, 1.0 if signals.arithmetic_valid else 0.0)]
+    weighted_terms: list[tuple[float, float]] = [
+        (0.25, signals.schema_completeness),
+        (0.20, 1.0 if signals.arithmetic_valid else 0.0),
+    ]
     if signals.ocr_confidence is not None:
         weighted_terms.append((0.20, max(0.0, min(1.0, signals.ocr_confidence))))
     if signals.evidence_match_ratio is not None:
@@ -109,7 +112,9 @@ def evaluate_abstention(signals: ReliabilitySignals, temperature: float | None =
         kind = "temperature_calibrated"
 
     extraction_ok = signals.schema_valid and signals.all_critical_present and signals.unsupported_critical_count == 0
-    validation_ok = extraction_ok and signals.arithmetic_valid and signals.line_items_valid and not signals.duplicate_detected
+    validation_ok = (
+        extraction_ok and signals.arithmetic_valid and signals.line_items_valid and not signals.duplicate_detected
+    )
     return AbstentionDecision(
         reliability_score=score,
         reliability_kind=kind,

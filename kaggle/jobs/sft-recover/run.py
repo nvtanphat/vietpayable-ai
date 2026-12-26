@@ -68,11 +68,14 @@ def _build_recovery_schedule(data_root: Path, seed: int, max_mp_docs: int) -> li
     s_i = m_i = 0
     while s_i < len(single_tasks) or m_i < len(mp_tasks):
         if s_i < len(single_tasks):
-            merged.append(single_tasks[s_i]); s_i += 1
+            merged.append(single_tasks[s_i])
+            s_i += 1
         if s_i < len(single_tasks):
-            merged.append(single_tasks[s_i]); s_i += 1
+            merged.append(single_tasks[s_i])
+            s_i += 1
         if m_i < len(mp_tasks):
-            merged.append(mp_tasks[m_i]); m_i += 1
+            merged.append(mp_tasks[m_i])
+            m_i += 1
     return merged
 
 
@@ -187,13 +190,19 @@ def main() -> None:
             losses.append(lval)
             examples_seen += 1
             if examples_seen % grad_accum == 0:
-                scaler.step(opt); scaler.update(); opt.zero_grad(); steps_done += 1
+                scaler.step(opt)
+                scaler.update()
+                opt.zero_grad()
+                steps_done += 1
             if examples_seen % 50 == 0 or examples_seen == 10:
                 log_progress(examples_seen, len(schedule), lval, t0)
         docs_seen = doc_i
 
     if examples_seen % grad_accum != 0 and examples_seen > 0:
-        scaler.step(opt); scaler.update(); opt.zero_grad(); steps_done += 1
+        scaler.step(opt)
+        scaler.update()
+        opt.zero_grad()
+        steps_done += 1
 
     ckpt = save_full_checkpoint(
         model, opt, scaler,
