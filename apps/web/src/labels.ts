@@ -52,6 +52,20 @@ export function visibleWarningCodes(codes: string[] | null | undefined): string[
   return (codes ?? []).filter((c) => c !== "MATCHED" && c !== "PARTIAL_RECEIPT_OK");
 }
 
+export function formatAmountInput(raw: string | number | null | undefined): string {
+  if (raw === null || raw === undefined || String(raw).trim() === "") return "";
+  const text = String(raw).trim();
+  const neg = text.startsWith("-");
+  const clean = neg ? text.slice(1) : text;
+  const [intPart] = clean.split(".");
+  if (!/^\d+$/.test(intPart)) return text;
+  return `${neg ? "-" : ""}${intPart.replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+export function stripAmountFormatting(formatted: string): string {
+  return formatted.replace(/[.\s₫]/g, "").replace(",", ".");
+}
+
 /** Compare extracted original vs editable value numerically so "100" equals "100.00". */
 export function valuesEqual(a: string, b: string): boolean {
   const sa = a.trim();

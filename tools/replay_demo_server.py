@@ -26,17 +26,17 @@ def _build_replay_html(report: dict[str, Any], bench: dict[str, Any], demo_files
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{{margin:0;font-family:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif;background:#F5F4EF;color:#1A2320;font-size:13.5px}}
-.banner{{background:#9A5410;color:#fff;padding:9px 24px;font-weight:600;font-size:12.5px}}
-header{{background:#173C34;color:#fff;padding:18px 24px}}
+body{{margin:0;font-family:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif;background:#F6F7F9;color:#0F172A;font-size:13.5px}}
+.banner{{background:#1E293B;color:#E2E8F0;padding:6px 24px;font-weight:500;font-size:12px;text-align:center}}
+header{{background:#FFFFFF;color:#0F172A;padding:18px 24px;border-bottom:1px solid #E2E8F0}}
 header h1{{margin:0;font-size:20px;font-weight:700}}
-header p{{margin:4px 0 0;color:#C7DAD4;font-size:12.5px}}
+header p{{margin:4px 0 0;color:#64748B;font-size:12.5px}}
 .wrap{{max-width:1360px;margin:0 auto;padding:20px 24px}}
 .grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-top:14px}}
-.shot{{margin:0;border:1px solid #D7D5CC;background:#fff;border-radius:4px;overflow:hidden}}
+.shot{{margin:0;border:1px solid #E2E8F0;background:#fff;border-radius:6px;overflow:hidden}}
 .shot img{{width:100%;display:block}}
-.shot figcaption{{padding:7px 11px;font-size:12px;color:#5A6460;border-top:1px solid #EAE8E1;background:#FAF9F6}}
-pre{{background:#1A2320;color:#EAF0EE;padding:14px;border-radius:4px;overflow:auto;font-size:12px;max-height:360px}}
+.shot figcaption{{padding:7px 12px;font-size:12px;color:#64748B;border-top:1px solid #F1F5F9;background:#F8FAFC}}
+pre{{background:#0F172A;color:#E2E8F0;padding:14px;border-radius:6px;overflow:auto;font-size:12px;max-height:360px}}
 </style></head><body>
 <div class="banner">CHẾ ĐỘ REPLAY — Hiển thị artifact Kaggle đã kiểm chứng SHA-256 (KHÔNG phải live GPU inference)</div>
 <header><h1>VietPayable — Bản xem lại artifact demo</h1>

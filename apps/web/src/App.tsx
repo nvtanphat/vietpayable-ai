@@ -45,8 +45,14 @@ export function App() {
       <div className="login-wrap">
         <div className="login-card">
           <div className="login-head">
-            <h1>VietPayable</h1>
-            <p>Hệ thống quản lý &amp; đối soát hóa đơn phải trả</p>
+            <div className="login-brand">
+              <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <path d="M4 4h11l5 5v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" />
+                <path d="M8 10h8M8 14h8M8 18h5" />
+              </svg>
+              <h1>VietPayable</h1>
+            </div>
+            <p>Đăng nhập để rà soát và đối soát hóa đơn phải trả</p>
           </div>
           <form className="login-body" onSubmit={handleLogin}>
             {loginError && <div className="notice notice-err" style={{ marginBottom: 0 }}>{loginError}</div>}

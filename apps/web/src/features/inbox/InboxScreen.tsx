@@ -169,9 +169,9 @@ export function InboxScreen({ token, rows, loading, query, onQueryChange, onOpen
             </thead>
             <tbody>
               {loading && rows.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 28, color: "#5a6460" }}>Đang tải danh sách hóa đơn...</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: "center", padding: 28, color: "#64748b" }}>Đang tải danh sách hóa đơn...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 34, color: "#5a6460" }}>Chưa có hóa đơn phù hợp. Tải hóa đơn lên hoặc xóa bộ lọc đang áp dụng.</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: "center", padding: 34, color: "#64748b" }}>Chưa có hóa đơn phù hợp. Tải hóa đơn lên hoặc xóa bộ lọc đang áp dụng.</td></tr>
               ) : rows.map((r) => {
                 const warns = visibleWarningCodes(r.reason_codes);
                 return (

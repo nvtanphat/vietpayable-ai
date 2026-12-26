@@ -44,14 +44,14 @@ export function PurchaseOrdersView({ token }: Props) {
             </thead>
             <tbody>
               {loading ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 30, color: "#5c6662" }}>Đang tải đơn mua hàng...</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: "center", padding: 30, color: "#64748b" }}>Đang tải đơn mua hàng...</td></tr>
               ) : rows.length === 0 ? (
-                <tr><td colSpan={8} style={{ textAlign: "center", padding: 32, color: "#5c6662" }}>Chưa có dữ liệu đơn mua hàng trong hệ thống.</td></tr>
+                <tr><td colSpan={8} style={{ textAlign: "center", padding: 32, color: "#64748b" }}>Chưa có dữ liệu đơn mua hàng trong hệ thống.</td></tr>
               ) : rows.map((r) => (
                 <tr key={r.id}>
                   <td><strong>{r.po_number}</strong></td>
                   <td>{r.po_line_id}</td>
-                  <td>{r.supplier_name || "—"}<br /><span style={{ fontSize: 12, color: "#5c6662", fontVariantNumeric: "tabular-nums" }}>{r.supplier_tax_id}</span></td>
+                  <td>{r.supplier_name || "—"}<br /><span style={{ fontSize: 12, color: "#64748b", fontVariantNumeric: "tabular-nums" }}>{r.supplier_tax_id}</span></td>
                   <td>{r.sku}</td>
                   <td>{r.uom}</td>
                   <td className="num">{r.ordered_qty}</td>
