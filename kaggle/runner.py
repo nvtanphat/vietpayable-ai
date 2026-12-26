@@ -163,8 +163,9 @@ def push_job(job_name: str, extra_datasets: list[str], auth: KaggleAuth, kernel_
     if job.get("accelerator"):
         args.extend(["--accelerator", str(job["accelerator"])])
     proc = run_cli(args, auth)
-    if proc.returncode != 0:
-        raise RuntimeError(f"kernels push failed: {(proc.stderr or proc.stdout).strip()}")
+    combined = (proc.stderr or proc.stdout).strip()
+    if proc.returncode != 0 or "Kernel push error" in proc.stdout or "Kernel push error" in proc.stderr:
+        raise RuntimeError(f"kernels push failed: {combined}")
     return {"job": job_name, "kernel_id": kernel_id, "pushed_at": datetime.now(UTC).isoformat(), "output": proc.stdout.strip()}
 
 

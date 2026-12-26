@@ -88,23 +88,24 @@ def _verify_api_security_and_workflows(base_url: str, pw: str, photo_id: int, xm
 
 
 def _capture_secondary_views(page: Any, demo_dir: Path) -> None:
-    page.locator("aside button:has-text('Tổng quan')").click()
+    aside = page.locator("aside")
+    aside.get_by_role("button", name="Tổng quan", exact=True).click()
     page.wait_for_selector("text=Số liệu trực tiếp từ cơ sở dữ liệu PostgreSQL.", timeout=15000)
     page.screenshot(path=str(demo_dir / "01_overview.png"))
 
-    page.locator("aside button:has-text('Đơn mua hàng')").click()
+    aside.get_by_role("button", name="Đơn mua hàng", exact=True).click()
     page.wait_for_selector("text=Dữ liệu gốc trong PostgreSQL", timeout=15000)
     page.screenshot(path=str(demo_dir / "03_purchase_orders_gr.png"))
 
-    page.locator("aside button:has-text('Nhà cung cấp')").click()
+    aside.get_by_role("button", name="Nhà cung cấp", exact=True).click()
     page.wait_for_selector("text=Tổng hợp trực tiếp từ đơn mua hàng", timeout=15000)
     page.screenshot(path=str(demo_dir / "04_suppliers.png"))
 
-    page.locator("aside button:has-text('Nhật ký')").click()
+    aside.get_by_role("button", name="Nhật ký", exact=True).click()
     page.wait_for_selector("text=Lịch sử thao tác bất biến", timeout=15000)
     page.screenshot(path=str(demo_dir / "05_audit_logs.png"))
 
-    page.locator("aside button:has-text('Hóa đơn')").click()
+    aside.get_by_role("button", name="Hóa đơn", exact=True).click()
     page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
 
