@@ -128,6 +128,13 @@ export async function fetchPurchaseOrders(token: string): Promise<PurchaseOrderR
   return resp.json();
 }
 
+export async function fetchReasonCodes(): Promise<string[]> {
+  const resp = await fetch("/api/health");
+  if (!resp.ok) return [];
+  const data = (await resp.json()) as { extra?: { reason_codes?: string[] } };
+  return Array.isArray(data.extra?.reason_codes) ? data.extra.reason_codes : [];
+}
+
 function authHeaders(token: string): Record<string, string> {
   return { Authorization: `Bearer ${token}` };
 }

@@ -123,3 +123,23 @@ def test_safe_auto_ready_requires_all_mandatory_checks() -> None:
         assert d.auto_ready is False
     temp = fit_temperature_on_dev([0.95, 0.90, 0.40, 0.30], [1, 1, 0, 0])
     assert 0.5 <= temp <= 5.0
+
+
+def test_full_canonical_duplicate_rows_does_not_flag_legit_repeats() -> None:
+    """Legitimate repeated rows missing full-only columns must not count as duplicate_rows."""
+    base_row = {
+        "row_id": "1", "sku": "SKU-1", "description": "Bolt", "uom": "cai",
+        "quantity": "10", "unit_price": "10000", "line_amount": "100000", "vat_rate": "0.08",
+    }
+    gold = {
+        "invoice_number": "0001", "invoice_date": "2026-06-15", "seller_tax_id": "9999000001",
+        "subtotal_amount": "200000", "total_tax_amount": "16000", "total_amount": "216000",
+        "line_items": [
+            {**base_row, "discount_rate": "0", "discount_amount": "0", "vat_amount": "8000"},
+            {**base_row, "row_id": "2", "discount_rate": "0", "discount_amount": "0", "vat_amount": "8000"},
+        ],
+    }
+    pred = {**gold, "line_items": [base_row, {**base_row, "row_id": "2"}]}
+    ev = evaluate_predictions([{"gold": gold, "pred": pred, "schema_valid": True, "evidence_supported": {}}])
+    assert ev["line_item_extracted_detail"]["duplicate_rows"] == 0
+    assert ev["line_item_full_canonical_detail"]["duplicate_rows"] == 0

@@ -114,7 +114,11 @@ def _eval_line_items(records: list[dict[str, Any]], cols: tuple[str, ...]) -> di
             missing_rows += len(g_rows) - len(p_rows)
         elif len(p_rows) > len(g_rows):
             extra_rows += len(p_rows) - len(g_rows)
-        dup_rows += sum(max(0, c - g_cnt.get(sig, 0)) for sig, c in p_cnt.items() if c > 1)
+        # Count extra repeated rows beyond legitimate gold multiplicity on core extracted columns
+        # so absent full-only columns (e.g. discount_amount) are not misreported as duplicates.
+        g_dup_cnt = Counter(row_signature(r, LINE_ITEM_EXTRACTED_COLS) for r in g_rows)
+        p_dup_cnt = Counter(row_signature(r, LINE_ITEM_EXTRACTED_COLS) for r in p_rows)
+        dup_rows += sum(max(0, c - g_dup_cnt.get(sig, 0)) for sig, c in p_dup_cnt.items() if c > 1)
 
         g_by_id = {str(r.get("row_id", i)): r for i, r in enumerate(g_rows, 1)}
         p_by_id = {str(r.get("row_id", i)): r for i, r in enumerate(p_rows, 1)}

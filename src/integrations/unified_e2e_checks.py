@@ -12,15 +12,20 @@ import httpx
 _STATUS_DONE = ("Cần rà soát", "Sẵn sàng duyệt", "Lỗi xử lý", "needs_review", "ready_for_approval", "failed")
 
 
-def _wait_row_done(page: Any, match_text: str, max_iters: int = 150, sleep_s: float = 2.0) -> str:
+def _wait_row_done(page: Any, match_text: str, max_iters: int = 120, sleep_s: float = 2.0) -> str:
+    t0 = time.perf_counter()
     for _ in range(max_iters):
         time.sleep(sleep_s)
-        page.click("button:has-text('Làm mới')")
+        refresh_btn = page.locator("button:has-text('Làm mới')")
+        if refresh_btn.count() > 0 and not refresh_btn.first.is_disabled():
+            refresh_btn.first.click()
+            page.wait_for_selector("button:has-text('Làm mới'):not([disabled])", timeout=15000)
         row = page.locator("tbody tr", has_text=match_text)
         if row.count() > 0:
             txt = row.first.inner_text()
             if any(st in txt for st in _STATUS_DONE):
-                return str(txt.replace("\n", " | ")[:220])
+                elapsed = round(time.perf_counter() - t0, 1)
+                return f"done_in_{elapsed}s: {txt.replace(chr(10), ' | ')[:180]}"
     return "timeout"
 
 
@@ -96,10 +101,10 @@ def run_unified_playwright_flow(
         page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
         for key, marker, iters in (
-            ("xml", "erp_match.xml", 25),
-            ("mp_pdf", "digital_pdf", 30),
-            ("bad_xml", "bad_total.xml", 25),
-            ("photo_png", "photo", 180),
+            ("xml", files["xml"].name, 30),
+            ("mp_pdf", files["mp_pdf"].name, 40),
+            ("bad_xml", files["bad_xml"].name, 30),
+            ("photo_png", files["photo_png"].name, 150),
         ):
             page.set_input_files('input[type="file"]', str(files[key]))
             checks[f"row_{key}"] = _wait_row_done(page, marker, max_iters=iters, sleep_s=2.0 if key == "photo_png" else 1.0)
@@ -120,14 +125,15 @@ def run_unified_playwright_flow(
         page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
         # Multi-page PDF review w/ page navigation & SVG evidence boxes.
-        page.locator("tbody tr", has_text="digital_pdf").first.locator("button:has-text('Kiểm tra')").click()
+        page.locator("tbody tr", has_text=files["mp_pdf"].name).first.locator("button:has-text('Kiểm tra')").click()
         page.wait_for_selector("text=1 / 2", timeout=15000)
         page.wait_for_selector("img[alt]", timeout=15000)
         try:
             page.wait_for_selector("svg rect", timeout=8000)
         except Exception:
             checks["svg_wait_timeout_pdf"] = True
-        time.sleep(0.8)
+        page.focus("#fld-invoice_number")
+        time.sleep(0.6)
         checks["pdf_svg_boxes"] = page.locator("svg rect").count()
         page.screenshot(path=str(demo_dir / "03_multipage_evidence_p1.png"))
         page.get_by_role("button", name="Trang sau", exact=True).click()
@@ -138,17 +144,18 @@ def run_unified_playwright_flow(
         page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
         # Formatted XML preview.
-        page.locator("tbody tr", has_text="erp_match.xml").first.locator("button:has-text('Kiểm tra')").click()
+        page.locator("tbody tr", has_text=files["xml"].name).first.locator("button:has-text('Kiểm tra')").click()
         page.wait_for_selector("pre.xml-pre", timeout=15000)
         page.screenshot(path=str(demo_dir / "05_xml_formatted_review.png"))
         page.locator(".breadcrumb button:has-text('Hóa đơn')").click()
         page.wait_for_selector("text=Danh sách hóa đơn", timeout=15000)
 
         # TRUE PHOTO -> VLM -> TESSERACT OCR EVIDENCE -> PO MATCH -> APPROVE -> REAL ERPNEXT DRAFT!
-        page.locator("tbody tr", has_text="photo").first.locator("button:has-text('Kiểm tra')").click()
+        page.locator("tbody tr", has_text=files["photo_png"].name).first.locator("button:has-text('Kiểm tra')").click()
         page.wait_for_selector("text=Kiểm tra hóa đơn", timeout=15000)
         page.wait_for_selector("img[alt]", timeout=15000)
-        time.sleep(1.0)
+        page.focus("#fld-seller_tax_id")
+        time.sleep(0.8)
         checks["photo_svg_ocr_boxes"] = page.locator("svg rect").count()
         page.screenshot(path=str(demo_dir / "06_photo_vlm_ocr_match.png"))
         page.get_by_role("tab", name="Đối soát PO").click()

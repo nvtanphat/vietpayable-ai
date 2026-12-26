@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from decimal import Decimal
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response
@@ -116,12 +117,22 @@ def create_erp_draft(
                 if ln.get(link_key):
                     item_row[link_key] = str(ln[link_key])
             items.append(item_row)
-        payload = {
+        payload: dict[str, Any] = {
             "supplier": str(inv["seller_name"] or ""),
             "bill_date": str(inv["invoice_date"] or ""),
             "currency": str(inv["currency"] or "VND"),
             "items": items,
         }
+        tax_raw = inv.get("total_tax_amount")
+        if tax_raw is not None and Decimal(str(tax_raw)) > Decimal("0"):
+            tax_acct = erp.lookup_tax_account()
+            if tax_acct:
+                payload["taxes"] = [{
+                    "charge_type": "Actual",
+                    "account_head": tax_acct,
+                    "description": "VAT (from invoice)",
+                    "tax_amount": str(tax_raw),
+                }]
         try:
             draft = erp.create_draft_purchase_invoice(payload, external_ref=ext_ref)
             persisted = erp.fetch_purchase_invoice(draft.draft_id)

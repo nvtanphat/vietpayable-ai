@@ -70,6 +70,18 @@ class ErpNextClient:
             raise ErpIntegrationError(f"ERPNext draft read-back failed ({resp.status_code}): {resp.text[:300]}")
         return dict(resp.json().get("data", {}))
 
+    def lookup_tax_account(self) -> str | None:
+        """Resolve a real non-group Tax account in ERPNext for the configured company."""
+        filters: list[list[Any]] = [["account_type", "=", "Tax"], ["is_group", "=", 0]]
+        if self.company:
+            filters.append(["company", "=", self.company])
+        params = {"filters": json.dumps(filters), "fields": json.dumps(["name"]), "limit_page_length": "1"}
+        resp = self._request("GET", "/api/resource/Account", params=params)
+        if resp.status_code >= 400:
+            return None
+        rows = resp.json().get("data", [])
+        return str(rows[0]["name"]) if rows else None
+
     def create_draft_purchase_invoice(self, payload: dict[str, Any], external_ref: str) -> ErpDraftResponse:
         """Idempotently create an unsubmitted draft Purchase Invoice (docstatus=0 only)."""
         existing = self.lookup_by_external_ref(external_ref)

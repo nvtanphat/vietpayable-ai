@@ -10,6 +10,7 @@ import {
   rejectInvoice,
   saveCorrections,
 } from "../../api";
+import { MATCH_VI, STATUS_VI, prettyFormatXml, translateReason, valuesEqual, visibleWarningCodes } from "../../labels";
 
 interface Props {
   session: AuthSession;
@@ -29,37 +30,18 @@ const FIELDS: Array<{ key: string; label: string; required?: boolean }> = [
   { key: "total_amount", label: "Tổng thanh toán", required: true },
 ];
 
-const STATUS_VI: Record<string, string> = {
-  queued: "Đang xử lý",
-  needs_review: "Cần rà soát",
-  ready_for_approval: "Sẵn sàng duyệt",
-  approved: "Đã duyệt",
-  rejected: "Từ chối",
-  draft_created: "Đã tạo nháp ERP",
-  failed: "Lỗi xử lý",
-};
-
-const MATCH_VI: Record<string, string> = {
-  matched: "Khớp PO",
-  partial_receipt_ok: "Nhận hàng một phần",
-  exception: "Chênh lệch đối soát PO",
-  missing_po: "Thiếu số đơn mua hàng",
-  po_not_found: "Không tìm thấy đơn mua hàng",
-  pending_po: "Chờ đối soát",
-};
-
-function statusTone(st: string): string {
-  if (st === "approved" || st === "draft_created" || st === "ready_for_approval") return "pill pill-ok";
-  if (st === "needs_review" || st === "queued") return "pill pill-warn";
-  if (st === "rejected" || st === "failed") return "pill pill-err";
-  return "pill pill-neutral";
+function statusTagClass(st: string): string {
+  if (st === "approved" || st === "draft_created" || st === "ready_for_approval") return "status-tag tag-ok";
+  if (st === "needs_review" || st === "queued") return "status-tag tag-warn";
+  if (st === "rejected" || st === "failed") return "status-tag tag-err";
+  return "status-tag tag-neutral";
 }
 
-function evLabel(st: string | undefined): { cls: string; txt: string } {
-  if (st === "verified_spatial") return { cls: "pill pill-ok pill-sq", txt: "Đã khớp vị trí" };
-  if (st === "verified_xml") return { cls: "pill pill-ok pill-sq", txt: "Đã khớp XML" };
-  if (st === "unverified") return { cls: "pill pill-err pill-sq", txt: "Chưa kiểm chứng" };
-  return { cls: "pill pill-neutral pill-sq", txt: "Trống" };
+function evidenceDot(st: string | undefined): { cls: string; title: string } | null {
+  if (st === "verified_spatial") return { cls: "dot dot-ok", title: "Đã đối chiếu vị trí trên chứng từ gốc" };
+  if (st === "verified_xml") return { cls: "dot dot-ok", title: "Đã đối chiếu đường dẫn XML gốc" };
+  if (st === "unverified") return { cls: "dot dot-warn", title: "Chưa tìm thấy bằng chứng khớp trên chứng từ gốc" };
+  return null;
 }
 
 export function ReviewScreen({ session, invoiceId, onBack }: Props) {
@@ -84,7 +66,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
     const resp = await fetch(endpoint, { headers: { Authorization: `Bearer ${session.access_token}` } });
     if (!resp.ok) return;
     if (isXml) {
-      setXmlText(await resp.text());
+      setXmlText(prettyFormatXml(await resp.text()));
       setPreviewUrl(null);
       return;
     }
@@ -125,9 +107,15 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
   const origJson = inv.original_extracted_json ?? {};
   const lineItems = inv.extracted_json?.line_items ?? [];
   const matchLines = inv.match_json?.lines ?? [];
+  const warnCodes = visibleWarningCodes(inv.reason_codes);
   const locked = inv.status === "draft_created";
   const pageCount = inv.page_count ?? 1;
   const hasPoWarn = inv.match_status === "exception" || inv.match_status === "po_not_found" || inv.match_status === "missing_po";
+  const bannerText = hasPoWarn
+    ? (MATCH_VI[inv.match_status] ?? inv.match_status)
+    : warnCodes.length > 0
+      ? translateReason(warnCodes[0])
+      : "";
 
   const boxes = FIELDS.map((f) => {
     const ind = evJson[f.key];
@@ -178,7 +166,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       <div className="page-head">
         <div className="page-title-row">
           <h1 className="page-title">Kiểm tra hóa đơn</h1>
-          <span className={statusTone(inv.status)}>{STATUS_VI[inv.status] ?? inv.status}</span>
+          <span className={statusTagClass(inv.status)}>{STATUS_VI[inv.status] ?? inv.status}</span>
         </div>
         <div className="btn-group">
           <button className="btn" disabled={busy || locked || reason.trim().length < 3} onClick={() => void runAction(() => saveCorrections(session.access_token, inv.id, inv.version, reason.trim(), draft), "Đã lưu bản nháp")}>
@@ -186,13 +174,15 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
           </button>
           {session.role === "approver" && (
             <>
-              <button className="btn btn-danger" disabled={busy || locked} onClick={() => setShowReject((v) => !v)}>Từ chối</button>
+              <button className="btn btn-quiet" disabled={busy || locked} onClick={() => setShowReject((v) => !v)}>Từ chối</button>
               <button className="btn btn-primary" disabled={busy || locked || inv.status === "approved"} onClick={() => void runAction(() => approveInvoice(session.access_token, inv.id, inv.version), "Đã duyệt hóa đơn.")}>
                 Duyệt hóa đơn
               </button>
-              <button className="btn btn-outline-forest" disabled={busy || inv.status !== "approved"} onClick={() => void runAction(async () => { const r = await createErpDraft(session.access_token, inv.id); return `Đã tạo nháp ERPNext: ${r.erp_draft_id}`; }, "Đã tạo nháp ERPNext.")}>
-                Tạo nháp ERPNext
-              </button>
+              {inv.status === "approved" && (
+                <button className="btn btn-outline-forest" disabled={busy} onClick={() => void runAction(async () => { const r = await createErpDraft(session.access_token, inv.id); return `Đã tạo nháp ERPNext: ${r.erp_draft_id}`; }, "Đã tạo nháp ERPNext.")}>
+                  Tạo nháp ERPNext
+                </button>
+              )}
             </>
           )}
         </div>
@@ -207,9 +197,9 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
 
       {showReject && !locked && (
         <div className="reject-bar">
-          <label htmlFor="rej-reason" style={{ fontWeight: 600, color: "#9e2a2b" }}>Lý do từ chối:</label>
+          <label htmlFor="rej-reason" style={{ fontWeight: 600, color: "#9c2b2c" }}>Lý do từ chối:</label>
           <input id="rej-reason" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Ghi rõ lý do từ chối hóa đơn..." />
-          <button className="btn btn-danger" disabled={busy || rejectReason.trim().length < 3} onClick={() => void runAction(async () => { await rejectInvoice(session.access_token, inv.id, inv.version, rejectReason.trim()); setShowReject(false); }, "Đã từ chối hóa đơn.")}>
+          <button className="btn btn-sm btn-quiet" disabled={busy || rejectReason.trim().length < 3} onClick={() => void runAction(async () => { await rejectInvoice(session.access_token, inv.id, inv.version, rejectReason.trim()); setShowReject(false); }, "Đã từ chối hóa đơn.")}>
             Xác nhận từ chối
           </button>
         </div>
@@ -249,10 +239,10 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                       const active = activeField === b.key;
                       return (
                         <g key={b.key}>
-                          <rect x={b.x} y={b.y} width={Math.max(6, b.w)} height={Math.max(6, b.h)} fill={active ? "rgba(31, 110, 67, 0.22)" : "rgba(31, 110, 67, 0.08)"} stroke={active ? "#1f6e43" : "rgba(31, 110, 67, 0.55)"} strokeWidth={active ? 3 : 1.5} rx="3" />
+                          <rect x={b.x} y={b.y} width={Math.max(6, b.w)} height={Math.max(6, b.h)} fill={active ? "rgba(31, 110, 67, 0.22)" : "rgba(31, 110, 67, 0.08)"} stroke={active ? "#1f6e43" : "rgba(31, 110, 67, 0.5)"} strokeWidth={active ? 3 : 1.5} rx="2" />
                           {active && (
                             <g transform={`translate(${Math.min(imgSize.w - 130, b.x + b.w + 8)}, ${Math.max(4, b.y - 2)})`}>
-                              <rect x="0" y="0" width="118" height="22" rx="4" fill="#1f6e43" />
+                              <rect x="0" y="0" width="118" height="22" rx="3" fill="#1f6e43" />
                               <text x="8" y="15" fontSize="11.5" fontWeight="600" fill="#ffffff">{b.label}</text>
                             </g>
                           )}
@@ -264,7 +254,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               </div>
             </div>
           ) : (
-            <div style={{ padding: 28, color: "#5c6662" }}>Đang tải bản xem trước chứng từ...</div>
+            <div style={{ padding: 28, color: "#5a6460" }}>Đang tải bản xem trước chứng từ...</div>
           )}
         </div>
 
@@ -279,40 +269,44 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
             <div className="tab-body">
               <div className="form-grid">
                 {FIELDS.map((f) => {
-                  const ev = evLabel(evJson[f.key]?.status);
+                  const evDot = evidenceDot(evJson[f.key]?.status);
                   const orig = origJson[f.key]?.normalized;
                   const origStr = orig == null ? "" : String(orig);
-                  const changed = origStr !== "" && origStr !== (draft[f.key] ?? "");
+                  const curStr = draft[f.key] ?? "";
+                  const changed = origStr !== "" && !valuesEqual(origStr, curStr);
+                  const unverified = evJson[f.key]?.status === "unverified";
                   return (
                     <div className="form-row" key={f.key}>
                       <div className="form-label-head">
-                        <label htmlFor={`fld-${f.key}`}>{f.label}{f.required && <span className="req-star">*</span>}</label>
-                        {evJson[f.key] && <span className={ev.cls} title={evJson[f.key]?.xml_path ?? evJson[f.key]?.reason}>{ev.txt}</span>}
+                        <label htmlFor={`fld-${f.key}`}>
+                          {f.label}{f.required && <span className="req-star">*</span>}
+                          {evDot && <span className={evDot.cls} title={evDot.title} />}
+                        </label>
                       </div>
                       <input
                         id={`fld-${f.key}`}
                         disabled={locked}
-                        value={draft[f.key] ?? ""}
+                        value={curStr}
                         onFocus={() => setActiveField(f.key)}
                         onChange={(e) => setDraft({ ...draft, [f.key]: e.target.value })}
                       />
-                      {changed && <div className="orig-hint">Giá trị trích xuất gốc: {origStr}</div>}
+                      {unverified && <div className="form-note-warn">Chưa đối chiếu được trên chứng từ gốc</div>}
+                      {changed && <div className="form-note-warn">Giá trị ban đầu: {origStr}</div>}
                     </div>
                   );
                 })}
                 <div className="form-row">
                   <div className="form-label-head"><label htmlFor="fld-reason">Ghi chú chỉnh sửa</label></div>
-                  <input id="fld-reason" disabled={locked} value={reason} placeholder="Nhập lý do chỉnh sửa trước khi lưu nháp..." onChange={(e) => setReason(e.target.value)} />
+                  <input id="fld-reason" disabled={locked} value={reason} placeholder="Nhập lý do khi lưu bản nháp..." onChange={(e) => setReason(e.target.value)} />
                 </div>
               </div>
 
               <h3 className="section-sub">Hàng hóa, dịch vụ ({lineItems.length})</h3>
-              <div className="table-scroll" style={{ border: "1px solid #dcdad1", borderRadius: 5 }}>
+              <div className="table-scroll" style={{ border: "1px solid #d7d5cc", borderRadius: 3 }}>
                 <table className="ledger-table">
                   <thead>
                     <tr>
                       <th>STT</th>
-                      <th>Mã hàng</th>
                       <th>Tên hàng hóa</th>
                       <th>ĐVT</th>
                       <th className="num">SL</th>
@@ -323,12 +317,14 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                   </thead>
                   <tbody>
                     {lineItems.length === 0 ? (
-                      <tr><td colSpan={8} style={{ textAlign: "center", padding: 18, color: "#5c6662" }}>Chưa có dòng hàng hóa.</td></tr>
+                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 18, color: "#5a6460" }}>Chưa có dòng hàng hóa.</td></tr>
                     ) : lineItems.map((ln, i) => (
                       <tr key={i}>
-                        <td>{String(ln.row_id ?? i + 1)}</td>
-                        <td style={{ fontVariantNumeric: "tabular-nums" }}>{String(ln.sku?.normalized ?? "—")}</td>
-                        <td>{String(ln.description?.normalized ?? "—")}</td>
+                        <td style={{ fontVariantNumeric: "tabular-nums" }}>{String(ln.row_id ?? i + 1)}</td>
+                        <td>
+                          <div>{String(ln.description?.normalized ?? "—")}</div>
+                          {ln.sku?.normalized ? <div className="cell-sub">{String(ln.sku.normalized)}</div> : null}
+                        </td>
                         <td>{String(ln.uom?.normalized ?? "—")}</td>
                         <td className="num">{String(ln.quantity?.normalized ?? "—")}</td>
                         <td className="num">{formatVnd(ln.unit_price?.normalized)}</td>
@@ -340,10 +336,10 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                 </table>
               </div>
 
-              {(hasPoWarn || (inv.reason_codes ?? []).length > 0) && (
+              {bannerText && (
                 <div className="warn-banner">
-                  <span>&#9888; {hasPoWarn ? (MATCH_VI[inv.match_status] ?? inv.match_status) : `Cảnh báo: ${(inv.reason_codes ?? []).slice(0, 3).join(", ")}`}</span>
-                  <button className="warn-link" onClick={() => setTab("po")}>Xem đối soát &rsaquo;</button>
+                  <span>{bannerText}</span>
+                  <button className="btn-link" onClick={() => setTab("po")}>Xem đối soát</button>
                 </div>
               )}
 
@@ -354,12 +350,12 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               </div>
 
               <div className="sub-actions">
-                <span style={{ fontSize: 12, color: "#5c6662" }}>
-                  {inv.erp_draft_id ? `Bản nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản: v${inv.version} · Nguồn: ${inv.route}`}
+                <span style={{ fontSize: 12, color: "#5a6460" }}>
+                  {inv.erp_draft_id ? `Nháp ERPNext: ${inv.erp_draft_id}` : `Phiên bản v${inv.version}`}
                 </span>
                 <div className="btn-group">
-                  <button className="btn" onClick={() => downloadExport(session.access_token, inv.id, "json", inv.document_id)}>Xuất JSON</button>
-                  <button className="btn" onClick={() => downloadExport(session.access_token, inv.id, "xlsx", inv.document_id)}>Xuất Excel</button>
+                  <button className="btn btn-sm" onClick={() => downloadExport(session.access_token, inv.id, "json", inv.document_id)}>Xuất JSON</button>
+                  <button className="btn btn-sm" onClick={() => downloadExport(session.access_token, inv.id, "xlsx", inv.document_id)}>Xuất Excel</button>
                 </div>
               </div>
             </div>
@@ -367,20 +363,21 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
 
           {tab === "po" && (
             <div className="tab-body">
-              <div className="page-title-row" style={{ marginBottom: 12 }}>
+              <div className="page-title-row" style={{ marginBottom: 10 }}>
                 <strong>Kết quả đối soát ba chiều</strong>
-                <span className={inv.match_status === "matched" || inv.match_status === "partial_receipt_ok" ? "pill pill-ok" : "pill pill-warn"}>
+                <span className="state-dot">
+                  <span className={inv.match_status === "matched" || inv.match_status === "partial_receipt_ok" ? "dot dot-ok" : "dot dot-warn"} />
                   {MATCH_VI[inv.match_status] ?? inv.match_status}
                 </span>
               </div>
-              <div className="table-scroll" style={{ border: "1px solid #dcdad1", borderRadius: 5 }}>
+              <div className="table-scroll" style={{ border: "1px solid #d7d5cc", borderRadius: 3 }}>
                 <table className="ledger-table">
                   <thead>
-                    <tr><th>Dòng</th><th>SKU</th><th className="num">SL đủ ĐK</th><th className="num">SL HĐ</th><th className="num">Lệch SL</th><th className="num">Lệch giá</th><th>Kết quả</th></tr>
+                    <tr><th>Dòng</th><th>Mã hàng</th><th className="num">SL đủ ĐK</th><th className="num">SL HĐ</th><th className="num">Lệch SL</th><th className="num">Lệch giá</th><th>Kết quả</th></tr>
                   </thead>
                   <tbody>
                     {matchLines.length === 0 ? (
-                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 20, color: "#5c6662" }}>Chưa có dữ liệu đối soát đơn mua hàng cho hóa đơn này.</td></tr>
+                      <tr><td colSpan={7} style={{ textAlign: "center", padding: 20, color: "#5a6460" }}>Chưa có dữ liệu đối soát đơn mua hàng cho hóa đơn này.</td></tr>
                     ) : matchLines.map((ml, i) => (
                       <tr key={i}>
                         <td>{ml.invoice_line_id}</td>
@@ -389,16 +386,18 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
                         <td className="num">{ml.billed_qty}</td>
                         <td className="num">{ml.qty_variance}</td>
                         <td className="num">{formatVnd(ml.price_variance)}</td>
-                        <td><div className="reason-wrap">{ml.reason_codes.map((c) => <span key={c} className="pill pill-neutral pill-sq">{c}</span>)}</div></td>
+                        <td title={ml.reason_codes.join(", ")}>{ml.reason_codes.map(translateReason).join("; ")}</td>
                       </tr>
                     ))}
                   </tbody>
                 </table>
               </div>
-              {(inv.reason_codes ?? []).length > 0 && (
+              {warnCodes.length > 0 && (
                 <div style={{ marginTop: 12 }}>
-                  <div className="count-label" style={{ marginBottom: 6 }}>Tất cả mã cảnh báo kiểm soát</div>
-                  <div className="reason-wrap">{inv.reason_codes.map((c) => <span key={c} className="pill pill-warn pill-sq">{c}</span>)}</div>
+                  <div className="cell-sub" style={{ fontWeight: 600, marginBottom: 6 }}>Ghi nhận kiểm soát</div>
+                  <ul className="audit-list">
+                    {warnCodes.map((c) => <li key={c} title={c}>{translateReason(c)}</li>)}
+                  </ul>
                 </div>
               )}
             </div>
@@ -409,7 +408,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
               <ul className="audit-list">
                 {detail.audit_events.map((ev) => (
                   <li key={ev.id}>
-                    <strong>{ev.action}</strong> · {ev.actor} · <span style={{ color: "#5c6662" }}>{ev.created_at}</span>
+                    <strong>{ev.action}</strong> — {ev.actor} <span style={{ color: "#5a6460" }}>({ev.created_at})</span>
                     {ev.reason ? <div>{ev.reason}</div> : null}
                   </li>
                 ))}
@@ -420,7 +419,7 @@ export function ReviewScreen({ session, invoiceId, onBack }: Props) {
       </div>
 
       <div className="status-footer">
-        <span>&#10003; {inv.erp_draft_id ? `Đã lưu nháp ERPNext ${inv.erp_draft_id}` : `Trạng thái: ${STATUS_VI[inv.status] ?? inv.status}`}</span>
+        <span>{inv.erp_draft_id ? `Đã lưu nháp ERPNext ${inv.erp_draft_id}` : `Trạng thái: ${STATUS_VI[inv.status] ?? inv.status}`}</span>
         <span>{lastEvent ? `Cập nhật lúc ${lastEvent.created_at}` : ""}</span>
       </div>
     </section>

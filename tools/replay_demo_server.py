@@ -14,42 +14,51 @@ ROOT = Path(__file__).resolve().parents[1]
 
 def _build_replay_html(report: dict[str, Any], bench: dict[str, Any], demo_files: list[str]) -> str:
     imgs_html = "".join(
-        f"<figure style='margin:0;border:1px solid #d1dae6;background:#fff;border-radius:4px;overflow:hidden'>"
-        f"<img src='/demo/{html.escape(name)}' style='width:100%;display:block' alt='{html.escape(name)}'>"
-        f"<figcaption style='padding:8px 12px;font-size:12px;color:#4b5c71;border-top:1px solid #edf2f7'>{html.escape(name)}</figcaption></figure>"
+        f"<figure class='shot'><img src='/demo/{html.escape(name)}' alt='{html.escape(name)}'>"
+        f"<figcaption>{html.escape(name)}</figcaption></figure>"
         for name in demo_files
         if name.endswith(".png")
     )
     overall = bench.get("vlm_only", {}).get("overall", {})
     summary_json = html.escape(json.dumps({"unified_e2e": report, "benchmark_overall": overall}, indent=2, ensure_ascii=False))
-    return f"""<!doctype html><html lang="en"><head><meta charset="utf-8">
-<title>VietPayable AI — Replay Demo (Saved Kaggle Artifacts)</title>
+    return f"""<!doctype html><html lang="vi"><head><meta charset="utf-8">
+<title>VietPayable — Replay Demo (Artifact đã lưu)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{{margin:0;font-family:Inter,Segoe UI,system-ui,sans-serif;background:#f2f5f9;color:#0f2137}}
-.banner{{background:#b45309;color:#fff;padding:10px 24px;font-weight:600;font-size:13px}}
-.wrap{{max-width:1280px;margin:0 auto;padding:24px}}
-.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;margin-top:16px}}
-pre{{background:#0f2137;color:#e2e8f0;padding:14px;border-radius:4px;overflow:auto;font-size:12px;max-height:360px}}
+body{{margin:0;font-family:"Be Vietnam Pro","Segoe UI",system-ui,sans-serif;background:#F5F4EF;color:#1A2320;font-size:13.5px}}
+.banner{{background:#9A5410;color:#fff;padding:9px 24px;font-weight:600;font-size:12.5px}}
+header{{background:#173C34;color:#fff;padding:18px 24px}}
+header h1{{margin:0;font-size:20px;font-weight:700}}
+header p{{margin:4px 0 0;color:#C7DAD4;font-size:12.5px}}
+.wrap{{max-width:1360px;margin:0 auto;padding:20px 24px}}
+.grid{{display:grid;grid-template-columns:repeat(auto-fit,minmax(440px,1fr));gap:14px;margin-top:14px}}
+.shot{{margin:0;border:1px solid #D7D5CC;background:#fff;border-radius:4px;overflow:hidden}}
+.shot img{{width:100%;display:block}}
+.shot figcaption{{padding:7px 11px;font-size:12px;color:#5A6460;border-top:1px solid #EAE8E1;background:#FAF9F6}}
+pre{{background:#1A2320;color:#EAF0EE;padding:14px;border-radius:4px;overflow:auto;font-size:12px;max-height:360px}}
 </style></head><body>
-<div class="banner">REPLAY MODE — Displaying saved, SHA-256-verified Kaggle artifacts (NOT live GPU inference)</div>
+<div class="banner">CHẾ ĐỘ REPLAY — Hiển thị artifact Kaggle đã kiểm chứng SHA-256 (KHÔNG phải live GPU inference)</div>
+<header><h1>VietPayable — Bản xem lại artifact demo</h1>
+<p>Để chạy live inference + PostgreSQL 16 + ERPNext v15 + Playwright E2E, chạy qua Kaggle CLI: <code>python kaggle/runner.py push unified-e2e ...</code></p></header>
 <div class="wrap">
-<h1>VietPayable AI — Portfolio Artifact Replay</h1>
-<p>To run live inference, PostgreSQL 16, React UI, ERPNext v15, and Playwright E2E, execute <code>python kaggle/runner.py push unified-e2e ...</code>.</p>
 <div class="grid">{imgs_html}</div>
-<h2>Verified Report Snapshot</h2>
+<h2 style="font-size:15px;margin:20px 0 8px">Tóm tắt báo cáo đã kiểm chứng</h2>
 <pre>{summary_json}</pre>
 </div></body></html>"""
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Local replay viewer for saved VietPayable AI Kaggle artifacts")
+    parser = argparse.ArgumentParser(description="Local replay viewer for saved VietPayable Kaggle artifacts")
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8080)
     args = parser.parse_args()
 
     demo_dir = ROOT / "artifacts" / "demo"
     rep_path = ROOT / "artifacts" / "test_reports" / "unified_e2e_report.json"
-    bench_path = ROOT / "artifacts" / "test_reports" / "full_eval_test_merged.json"
+    bench_path = ROOT / "artifacts" / "test_reports" / "eval_finetuned_test_merged.json"
+    if not bench_path.is_file():
+        bench_path = ROOT / "artifacts" / "test_reports" / "full_eval_test_merged.json"
     report = json.loads(rep_path.read_text(encoding="utf-8")) if rep_path.is_file() else {"status": "missing"}
     bench = json.loads(bench_path.read_text(encoding="utf-8")) if bench_path.is_file() else {}
     demo_files = sorted(p.name for p in demo_dir.glob("*") if p.is_file()) if demo_dir.is_dir() else []
