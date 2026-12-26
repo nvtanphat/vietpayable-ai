@@ -118,6 +118,21 @@ def bootstrap_erpnext_site(db_pw: str, admin_pw: str, node_bin_dir: str) -> dict
     return {"ok": True, "py312": py312, "skip_assets_used": bool(skip_flag)}
 
 
+def seed_erpnext_from_spec(spec: dict[str, Any]) -> dict[str, Any]:
+    """Seed Company, custom UOMs, Supplier, Items, Warehouse, PO, PR matching a real invoice spec."""
+    from integrations.erpnext_seed import build_dynamic_frappe_seed_script
+
+    script_path = Path("/tmp/seed_erpnext_dyn.py")
+    script_path.write_text(build_dynamic_frappe_seed_script(spec), encoding="utf-8")
+    run_cmd(["chmod", "644", str(script_path)])
+    res = run_cmd(["su", "-", "frappe", "-c", f"cd {BENCH_DIR}/sites && {BENCH_DIR}/env/bin/python {script_path}"], timeout=300)
+    script_path.unlink(missing_ok=True)
+    for line in res["stdout"].splitlines():
+        if line.startswith("SEED_RESULT="):
+            return {"ok": True, **json.loads(line[len("SEED_RESULT="):])}
+    return {"ok": False, "detail": res}
+
+
 def seed_erpnext_site() -> dict[str, Any]:
     """Seed Company, Supplier, Item, Warehouse, PO, PR, and Administrator API key."""
     from integrations.erpnext_seed import FRAPPE_SEED_SCRIPT

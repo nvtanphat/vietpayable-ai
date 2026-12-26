@@ -185,3 +185,17 @@ jobs:
     timeout_seconds: 5400
     enable_gpu: true
     script: kaggle/jobs/runtime-profile/run.py
+  pretrained-eval-a:
+    slug: vietpayable-pretrained-eval-a-t4
+    title: VietPayable Pretrained Eval A T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 14400
+    enable_gpu: true
+    script: kaggle/jobs/pretrained-eval-a/run.py
+  pretrained-eval-b:
+    slug: vietpayable-pretrained-eval-b-t4
+    title: VietPayable Pretrained Eval B T4
+    accelerator: NvidiaTeslaT4
+    timeout_seconds: 14400
+    enable_gpu: true
+    script: kaggle/jobs/pretrained-eval-b/run.py

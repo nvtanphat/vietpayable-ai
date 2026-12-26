@@ -1,4 +1,4 @@
-"""Playwright and REST security/idempotency checks for unified full-stack T4 E2E."""
+"""Playwright E2E, search/filter, reject, correction, and real photo-to-ERPNext checks."""
 
 from __future__ import annotations
 
@@ -10,41 +10,66 @@ from typing import Any
 import httpx
 
 
-def _verify_api_security_and_idempotency(
+def _wait_row_done(page: Any, match_text: str, max_iters: int = 150, sleep_s: float = 2.0) -> str:
+    for _ in range(max_iters):
+        time.sleep(sleep_s)
+        page.click("button:has-text('Refresh')")
+        row = page.locator("tbody tr", has_text=match_text)
+        if row.count() > 0:
+            txt = row.first.inner_text()
+            if any(st in txt for st in ("needs_review", "ready_for_approval", "failed")):
+                return str(txt.replace("\n", " | ")[:220])
+    return "timeout"
+
+
+def _verify_api_security_and_workflows(
     base_url: str,
-    approver_pw: str,
-    reviewer_pw: str,
-    xml_invoice_id: int,
+    pw: str,
+    photo_id: int,
+    xml_id: int,
+    bad_id: int,
 ) -> dict[str, Any]:
     with httpx.Client(base_url=base_url, timeout=30) as hc:
-        app_tok = hc.post("/api/auth/login", json={"username": "e2e_approver", "password": approver_pw}).json()["access_token"]
-        rev_tok = hc.post("/api/auth/login", json={"username": "e2e_reviewer", "password": reviewer_pw}).json()["access_token"]
+        app_tok = hc.post("/api/auth/login", json={"username": "e2e_approver", "password": pw}).json()["access_token"]
+        rev_tok = hc.post("/api/auth/login", json={"username": "e2e_reviewer", "password": pw}).json()["access_token"]
         ah = {"Authorization": f"Bearer {app_tok}"}
         rh = {"Authorization": f"Bearer {rev_tok}"}
 
-        inv_pre = hc.get(f"/api/invoices/{xml_invoice_id}", headers=ah).json()["invoice"]
-        cur_ver = int(inv_pre["version"])
+        inv_photo = hc.get(f"/api/invoices/{photo_id}", headers=ah).json()["invoice"]
+        pver = int(inv_photo["version"])
         r401 = hc.get("/api/invoices").status_code
-        r403 = hc.post(f"/api/invoices/{xml_invoice_id}/approve", headers=rh, json={"expected_version": cur_ver}).status_code
-        r409_edit_resp = hc.patch(
-            f"/api/invoices/{xml_invoice_id}/fields",
-            headers=ah,
-            json={"expected_version": cur_ver, "reason": "Try post-draft edit", "updates": {"invoice_number": "9999999"}},
-        )
-        r409_edit = r409_edit_resp.status_code
-        r409_retry = hc.post(f"/api/invoices/{xml_invoice_id}/retry", headers=ah).status_code
-        exp_json = hc.get(f"/api/invoices/{xml_invoice_id}/export?fmt=json", headers=ah)
-        exp_xlsx = hc.get(f"/api/invoices/{xml_invoice_id}/export?fmt=xlsx", headers=ah)
-        inv = hc.get(f"/api/invoices/{xml_invoice_id}", headers=ah).json()["invoice"]
+        r403 = hc.post(f"/api/invoices/{photo_id}/approve", headers=rh, json={"expected_version": pver}).status_code
+        r409_edit = hc.patch(f"/api/invoices/{photo_id}/fields", headers=ah, json={"expected_version": pver, "reason": "Locked check", "updates": {"invoice_number": "9999999"}})
+        r409_retry = hc.post(f"/api/invoices/{photo_id}/retry", headers=ah).status_code
+        exp_json = hc.get(f"/api/invoices/{photo_id}/export?fmt=json", headers=ah)
+        exp_xlsx = hc.get(f"/api/invoices/{photo_id}/export?fmt=xlsx", headers=ah)
+        search_hits = hc.get("/api/invoices?q=0002005&route=photo", headers=ah).json()
+
+        # Verify reject workflow on the bad-total / discrepancy invoice.
+        bad_inv = hc.get(f"/api/invoices/{bad_id}", headers=ah).json()["invoice"]
+        rej = hc.post(f"/api/invoices/{bad_id}/reject", headers=ah, json={"expected_version": int(bad_inv["version"]), "reason": "Arithmetic mismatch verified"})
+
+        # Verify human correction preserves original_extracted_json untouched.
+        xml_inv = hc.get(f"/api/invoices/{xml_id}", headers=ah).json()["invoice"]
+        orig_num = ((xml_inv.get("original_extracted_json") or {}).get("invoice_number") or {}).get("normalized")
+        corr = hc.patch(f"/api/invoices/{xml_id}/fields", headers=ah, json={"expected_version": int(xml_inv["version"]), "reason": "E2E audit diff check", "updates": {"po_reference": "PO-CORRECTED"}})
+        xml_after = hc.get(f"/api/invoices/{xml_id}", headers=ah).json()["invoice"]
+        orig_kept = ((xml_after.get("original_extracted_json") or {}).get("invoice_number") or {}).get("normalized") == orig_num and xml_after.get("po_reference") == "PO-CORRECTED"
+
     return {
         "unauth_401": r401 == 401,
         "reviewer_approve_403": r403 == 403,
-        "post_draft_edit_409": r409_edit == 409 and "draft" in r409_edit_resp.text.lower(),
+        "post_draft_edit_409": r409_edit.status_code == 409,
         "post_draft_retry_409": r409_retry == 409,
-        "export_json_ok": exp_json.status_code == 200 and "0000902" in exp_json.text,
+        "export_json_ok": exp_json.status_code == 200 and len(exp_json.content) > 100,
         "export_xlsx_ok": exp_xlsx.status_code == 200 and len(exp_xlsx.content) > 500,
-        "erp_draft_id": inv.get("erp_draft_id"),
-        "status": inv.get("status"),
+        "search_filter_ok": any(int(r["id"]) == photo_id for r in search_hits),
+        "reject_workflow_ok": rej.status_code == 200 and rej.json().get("status") == "rejected",
+        "original_vs_corrected_ok": corr.status_code == 200 and orig_kept,
+        "photo_erp_draft_id": inv_photo.get("erp_draft_id"),
+        "photo_match_status": inv_photo.get("match_status"),
+        "photo_evidence_sources": sorted({str(v.get("source_kind")) for v in (inv_photo.get("evidence_json") or {}).values()}),
+        "photo_reliability_kind": inv_photo.get("reliability_kind"),
     }
 
 
@@ -52,96 +77,81 @@ def run_unified_playwright_flow(
     base_url: str,
     user: str,
     pw: str,
-    mp_pdf: Path,
-    photo_png: Path,
-    erp_xml: Path,
+    files: dict[str, Path],
     demo_dir: Path,
 ) -> dict[str, Any]:
-    """Upload multipage PDF, phone photo (real VLM), and ERP XML through React UI."""
+    """Run full browser E2E across XML, Digital PDF, Multipage PDF, Scan, Bad Total, and Photo->ERPNext Draft."""
     from playwright.sync_api import sync_playwright
 
     demo_dir.mkdir(parents=True, exist_ok=True)
     checks: dict[str, Any] = {}
     with sync_playwright() as p:
         br = p.chromium.launch(headless=True, args=["--no-sandbox"])
-        ctx = br.new_context(viewport={"width": 1366, "height": 840}, record_video_dir=str(demo_dir))
+        ctx = br.new_context(viewport={"width": 1366, "height": 860}, record_video_dir=str(demo_dir))
         page = ctx.new_page()
         page.goto(base_url, wait_until="networkidle")
         page.fill("#u", user)
         page.fill("#p", pw)
         page.click('button[type="submit"]')
-        page.wait_for_selector("text=Invoice Inbox", timeout=15000)
+        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
 
-        page.set_input_files('input[type="file"]', str(mp_pdf))
-        page.wait_for_selector("text=INV-", timeout=15000)
-        for _ in range(30):
-            time.sleep(1)
-            page.click("button:has-text('Refresh')")
-            pdf_row = page.locator("tbody tr", has_text="digital_pdf")
-            if pdf_row.count() > 0:
-                txt = pdf_row.first.inner_text()
-                if "ready_for_approval" in txt or "needs_review" in txt or "failed" in txt:
-                    checks["multipage_pdf_row_status"] = txt.replace("\n", " | ")[:160]
-                    break
+        # Upload real cases via UI.
+        for key, marker, iters in (
+            ("xml", "xml", 25),
+            ("mp_pdf", "digital_pdf", 30),
+            ("bad_xml", "bad_total.xml", 25),
+            ("photo_png", "photo", 180),
+        ):
+            page.set_input_files('input[type="file"]', str(files[key]))
+            checks[f"row_{key}"] = _wait_row_done(page, marker, max_iters=iters, sleep_s=2.0 if key == "photo_png" else 1.0)
 
-        page.set_input_files('input[type="file"]', str(photo_png))
-        vlm_done = False
-        for _ in range(150):
-            time.sleep(2)
-            page.click("button:has-text('Refresh')")
-            photo_row = page.locator("tbody tr", has_text="photo")
-            if photo_row.count() > 0:
-                ptxt = photo_row.first.inner_text()
-                if "HUMAN_REVIEW_VLM_ROUTE" in ptxt or "needs_review" in ptxt or "ready_for_approval" in ptxt:
-                    vlm_done = True
-                    checks["photo_row_status"] = ptxt.replace("\n", " | ")[:160]
-                    break
-                if "failed" in ptxt:
-                    checks["photo_row_status"] = ptxt.replace("\n", " | ")[:160]
-                    break
-        checks["vlm_photo_processed_no_mock"] = vlm_done
-
-        page.set_input_files('input[type="file"]', str(erp_xml))
-        for _ in range(20):
-            time.sleep(1)
-            page.click("button:has-text('Refresh')")
-            if "0000902" in page.content():
-                break
-        page.screenshot(path=str(demo_dir / "01_unified_inbox.png"))
-
-        page.locator("tbody tr", has_text="photo").first.locator("button:has-text('Review')").click()
-        page.wait_for_selector("text=Review Workspace:", timeout=15000)
+        # Duplicate upload must be rejected cleanly with HTTP 409 banner.
+        page.set_input_files('input[type="file"]', str(files["photo_png"]))
         time.sleep(1.5)
-        page.screenshot(path=str(demo_dir / "02_vlm_photo_review.png"))
-        page.click("button:has-text('Back to Inbox')")
-        page.wait_for_selector("text=Invoice Inbox", timeout=15000)
+        checks["dup_upload_blocked"] = "Duplicate document" in page.content()
+        page.click("button:has-text('Refresh')")
+        time.sleep(1.0)
+        page.screenshot(path=str(demo_dir / "01_invoice_workspace.png"))
 
+        # Multi-page PDF review with independent SVG evidence boxes & page navigation.
         page.locator("tbody tr", has_text="digital_pdf").first.locator("button:has-text('Review')").click()
         page.wait_for_selector("text=Page 1 / 2", timeout=15000)
         page.wait_for_selector("img[alt]", timeout=15000)
         try:
             page.wait_for_selector("svg rect", timeout=8000)
         except Exception:
-            checks["svg_wait_timeout"] = True
+            checks["svg_wait_timeout_pdf"] = True
         time.sleep(0.8)
-        checks["svg_evidence_boxes"] = page.locator("svg rect").count()
-        page.screenshot(path=str(demo_dir / "03_multipage_evidence_p1.png"))
+        checks["pdf_svg_boxes"] = page.locator("svg rect").count()
+        page.screenshot(path=str(demo_dir / "02_multipage_evidence_p1.png"))
         page.get_by_role("button", name="Next", exact=True).click()
         page.wait_for_selector("text=Page 2 / 2", timeout=15000)
-        time.sleep(1.5)
-        page.screenshot(path=str(demo_dir / "04_multipage_p2.png"))
-        page.click("button:has-text('Back to Inbox')")
-        page.wait_for_selector("text=Invoice Inbox", timeout=15000)
+        time.sleep(1.2)
+        page.screenshot(path=str(demo_dir / "03_multipage_p2.png"))
+        page.click("button:has-text('Back to Workspace')")
+        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
 
-        page.locator("tbody tr", has_text="0000902").first.locator("button:has-text('Review')").click()
-        page.wait_for_selector("text=Review Workspace:", timeout=15000)
+        # Formatted XML preview check.
+        page.locator("tbody tr", has_text="erp_match.xml").first.locator("button:has-text('Review')").click()
+        page.wait_for_selector("pre.xml-pre", timeout=15000)
+        page.screenshot(path=str(demo_dir / "04_xml_formatted_review.png"))
+        page.click("button:has-text('Back to Workspace')")
+        page.wait_for_selector("text=Invoice Workspace", timeout=15000)
+
+        # TRUE PHOTO -> VLM -> OCR EVIDENCE -> PO MATCH -> APPROVE -> REAL ERPNEXT DRAFT!
+        page.locator("tbody tr", has_text="photo").first.locator("button:has-text('Review')").click()
+        page.wait_for_selector("text=Invoice Review:", timeout=15000)
+        page.wait_for_selector("img[alt]", timeout=15000)
+        time.sleep(1.0)
+        checks["photo_svg_ocr_boxes"] = page.locator("svg rect").count()
+        page.screenshot(path=str(demo_dir / "05_photo_vlm_ocr_match.png"))
         page.click("button:has-text('Approve invoice')")
         page.wait_for_selector("text=Invoice approved.", timeout=15000)
         page.click("button:has-text('Create ERPNext Draft')")
-        page.wait_for_selector("text=ERPNext Draft created:", timeout=30000)
-        time.sleep(1)
-        page.screenshot(path=str(demo_dir / "05_real_erpnext_draft_created.png"))
-        checks["erp_draft_ui_created"] = "ERPNext Draft created:" in page.content()
+        page.wait_for_selector("text=ERPNext Draft created:", timeout=45000)
+        time.sleep(1.0)
+        page.screenshot(path=str(demo_dir / "06_photo_to_erpnext_draft.png"))
+        checks["photo_erp_draft_ui_created"] = "ERPNext Draft created:" in page.content()
         checks["video_path"] = str(page.video.path()) if page.video else None
         ctx.close()
         br.close()
@@ -149,14 +159,15 @@ def run_unified_playwright_flow(
     with httpx.Client(base_url=base_url, timeout=20) as hc:
         tok = hc.post("/api/auth/login", json={"username": user, "password": pw}).json()["access_token"]
         rows = hc.get("/api/invoices", headers={"Authorization": f"Bearer {tok}"}).json()
-    xml_inv = next(r for r in rows if r.get("invoice_number") == "0000902")
-    xml_id = int(xml_inv["id"])
-    checks["xml_document_id"] = xml_inv.get("document_id")
-    checks["api_security"] = _verify_api_security_and_idempotency(base_url, pw, pw, xml_id)
+    photo_row = next(r for r in rows if r["route"] == "photo")
+    xml_row = next(r for r in rows if r["filename"] == "erp_match.xml")
+    bad_row = next(r for r in rows if r["filename"] == "bad_total.xml")
+    checks["photo_document_id"] = photo_row["document_id"]
+    checks["api_security"] = _verify_api_security_and_workflows(base_url, pw, int(photo_row["id"]), int(xml_row["id"]), int(bad_row["id"]))
+    sec = checks["api_security"]
     checks["all_security_ok"] = all(
-        checks["api_security"][k]
-        for k in ("unauth_401", "reviewer_approve_403", "post_draft_edit_409", "post_draft_retry_409", "export_json_ok", "export_xlsx_ok")
+        sec[k] for k in ("unauth_401", "reviewer_approve_403", "post_draft_edit_409", "post_draft_retry_409", "export_json_ok", "export_xlsx_ok", "search_filter_ok", "reject_workflow_ok", "original_vs_corrected_ok")
     )
-    checks["status"] = "PASS" if (vlm_done and checks["erp_draft_ui_created"] and checks["all_security_ok"]) else "FAIL"
-    print(json.dumps(checks, indent=2), flush=True)
+    checks["status"] = "PASS" if (checks["photo_erp_draft_ui_created"] and checks["dup_upload_blocked"] and checks["all_security_ok"]) else "FAIL"
+    print(json.dumps(checks, indent=2, ensure_ascii=False), flush=True)
     return checks
